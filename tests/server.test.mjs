@@ -8,20 +8,42 @@ import { createServer, purgeStaticMapCache } from '../server.mjs';
 import { fixtureService } from './provider-fixture.mjs';
 import { createDefaultState } from '../core.mjs';
 const TINY_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-const PTS = 'pts=121.4,31.2,0xD58462,1|121.5,31.3,0x719B84,2&venue=121.45,31.2205';
+const POINTS = [{ lng: 121.4, lat: 31.2, color: '0xD58462', label: '1' }, { lng: 121.5, lat: 31.3, color: '0x719B84', label: '2' }];
+const VENUE = { lng: 121.45, lat: 31.2205 };
+const PLAN_A = 'plan-aaaaaaaaaaaaaaaa', PLAN_B = 'plan-bbbbbbbbbbbbbbbb';
 function withEnv(t, vars) {
   const saved = {};
   for (const [name, value] of Object.entries(vars)) { saved[name] = process.env[name]; if (value === undefined) delete process.env[name]; else process.env[name] = value; }
   t.after(() => { for (const [name, value] of Object.entries(saved)) if (value === undefined) delete process.env[name]; else process.env[name] = value; });
 }
 async function listening(t, options) { const server = createServer(options); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); t.after(() => new Promise(resolve => server.close(resolve))); const base = `http://127.0.0.1:${server.address().port}`; const config = await (await fetch(`${base}/api/config`)).json(); return { base, token: config.token, config }; }
-async function running(t, service = fixtureService()) { return listening(t, { service }); }
+async function running(t, service = fixtureService(), options = {}) { return listening(t, { service, ...options }); }
 async function staticFixture(t, respond) { const requests = []; const server = http.createServer((req, res) => { requests.push(req.url); respond(req, res); }); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); t.after(() => new Promise(resolve => server.close(resolve))); return { requests, base: `http://127.0.0.1:${server.address().port}` }; }
 async function tempCacheDir(t) { const dir = await mkdtemp(path.join(os.tmpdir(), 'staticmap-')); t.after(() => rm(dir, { recursive: true, force: true })); return dir; }
 function post(base, token, body, path = 'resolve', headers = {}) { return fetch(`${base}/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-App-Token': token, ...headers }, body: JSON.stringify(body) }); }
+function staticPost(base, token, { points = POINTS, venue = VENUE, consent = true, headers = {} } = {}) {
+  return post(base, token, { points, venue, consent }, 'staticmap', headers);
+}
+function rawRequest(base, { method = 'GET', path: target = '/', headers = {}, body } = {}) {
+  const url = new URL(base);
+  return new Promise((resolve, reject) => {
+    const req = http.request({ hostname: url.hostname, port: url.port, method, path: target, headers }, res => {
+      const chunks = []; res.on('data', chunk => chunks.push(chunk)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.on('error', reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
 const point = { lng: 121.4, lat: 31.2, system: 'wgs84', consent: true };
 test('配置只声明静态图可用性，不暴露任何密钥', async t => { withEnv(t, { AMAP_WEB_SERVICE_KEY: 'test-service-key' }); const { config } = await running(t); assert.equal(config.configured, true); assert.deepEqual(config.map, { staticAvailable: true }); const raw = JSON.stringify(config); assert.ok(!raw.includes('test-service-key') && !raw.includes('test-only-not-a-real-key')); });
-test('没有服务密钥时静态图不可用且接口503', async t => { withEnv(t, { AMAP_WEB_SERVICE_KEY: undefined, AMAP_KEY: undefined }); const { base, config } = await running(t); assert.equal(config.map, null); const response = await fetch(`${base}/api/staticmap?${PTS}`); assert.equal(response.status, 503); assert.equal((await response.json()).error, 'NOT_CONFIGURED'); });
+test('没有服务密钥时静态图不可用且接口503', async t => { withEnv(t, { AMAP_WEB_SERVICE_KEY: undefined, AMAP_KEY: undefined }); const { base, token, config } = await running(t); assert.equal(config.map, null); const response = await staticPost(base, token); assert.equal(response.status, 503); assert.equal((await response.json()).error, 'NOT_CONFIGURED'); });
+test('静态图只接受POST，坐标不再进入URL', async t => {
+  withEnv(t, { AMAP_WEB_SERVICE_KEY: 'test-service-key' });
+  const { base } = await running(t);
+  const response = await fetch(`${base}/api/staticmap?pts=121.4,31.2,0xD58462,1`);
+  assert.equal(response.status, 405);
+});
 test('CSP保持严格：无高德脚本源、无unsafe-eval、无通配', async t => {
   const { base } = await running(t);
   const csp = (await fetch(base)).headers.get('Content-Security-Policy');
@@ -37,11 +59,23 @@ test('静态地图参数校验失败返回400且不请求上游', async t => {
   withEnv(t, { AMAP_WEB_SERVICE_KEY: 'test-service-key' });
   const fixture = await staticFixture(t, (req, res) => { res.writeHead(200, { 'Content-Type': 'image/png' }).end(TINY_PNG); });
   withEnv(t, { AMAP_STATIC_BASE: fixture.base, STATICMAP_CACHE_DIR: await tempCacheDir(t) });
-  const { base } = await running(t);
-  const many = Array.from({ length: 10 }, (_, i) => `121.${i},31.${i},0xD58462,${i < 9 ? i + 1 : 'A'}`).join('|');
-  for (const query of ['pts=', `pts=${many}|122.4,32.4,0xD58462,B`, 'pts=181,31.2,0xD58462,1', 'pts=121.4,91,0xD58462,1', 'pts=121.4,31.2,#D58462,1', 'pts=121.4,31.2,0xd58462,1', 'pts=121.4,31.2,0xD58462,a', 'pts=121.4,31.2,0xD58462,1&venue=999,31', 'pts=121.4,31.2,0xD58462,1&venue=121.4,abc']) {
-    const response = await fetch(`${base}/api/staticmap?${query}`);
-    assert.equal(response.status, 400, query);
+  const { base, token } = await running(t);
+  const eleven = Array.from({ length: 11 }, (_, i) => ({ lng: 121.4 + i / 100, lat: 31.2, color: '0xD58462', label: i < 9 ? String(i + 1) : String.fromCharCode(65 + i - 9) }));
+  const cases = [
+    { points: [] },
+    { points: eleven },
+    { points: 'not-an-array' },
+    { points: [{ ...POINTS[0], lng: 181 }] },
+    { points: [{ ...POINTS[0], lat: 91 }] },
+    { points: [{ ...POINTS[0], color: '#D58462' }] },
+    { points: [{ ...POINTS[0], color: '0xd58462' }] },
+    { points: [{ ...POINTS[0], label: 'a' }] },
+    { points: POINTS, venue: { lng: 999, lat: 31 } },
+    { points: POINTS, venue: { lng: 121.4, lat: 'abc' } }
+  ];
+  for (const payload of cases) {
+    const response = await staticPost(base, token, payload);
+    assert.equal(response.status, 400, JSON.stringify(payload));
     assert.equal((await response.json()).error, 'INVALID_STATICMAP_PARAMS');
   }
   assert.equal(fixture.requests.length, 0);
@@ -50,12 +84,12 @@ test('静态地图缓存命中不再请求上游且参数符合约定', async t 
   withEnv(t, { AMAP_WEB_SERVICE_KEY: 'test-service-key' });
   const fixture = await staticFixture(t, (req, res) => { res.writeHead(200, { 'Content-Type': 'image/png' }).end(TINY_PNG); });
   withEnv(t, { AMAP_STATIC_BASE: fixture.base, STATICMAP_CACHE_DIR: await tempCacheDir(t) });
-  const { base } = await running(t);
-  const first = await fetch(`${base}/api/staticmap?${PTS}`);
+  const { base, token } = await running(t);
+  const first = await staticPost(base, token);
   assert.equal(first.status, 200);
   assert.equal(first.headers.get('content-type'), 'image/png');
   assert.equal(first.headers.get('x-staticmap-cache'), 'miss');
-  const second = await fetch(`${base}/api/staticmap?${PTS}`);
+  const second = await staticPost(base, token);
   assert.equal(second.status, 200);
   assert.equal(second.headers.get('x-staticmap-cache'), 'hit');
   assert.equal(fixture.requests.length, 1);
@@ -69,21 +103,22 @@ test('静态地图缓存命中不再请求上游且参数符合约定', async t 
   const zoom = Number(upstream.searchParams.get('zoom'));
   assert.ok(zoom >= 1 && zoom <= 17, `zoom=${zoom}`);
 });
-test('静态地图上游错误重试一次后502且响应与日志不含密钥', async t => {
+test('静态地图上游错误重试一次后502，日志不含密钥与坐标', async t => {
   withEnv(t, { AMAP_WEB_SERVICE_KEY: 'test-service-key-secret-value' });
   const fixture = await staticFixture(t, (req, res) => { res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: '0', infocode: '20003', info: 'KEY 无效' })); });
   const logs = [], original = console.error;
   console.error = (...args) => logs.push(args.join(' '));
   t.after(() => { console.error = original; });
   withEnv(t, { AMAP_STATIC_BASE: fixture.base, STATICMAP_CACHE_DIR: await tempCacheDir(t) });
-  const { base } = await running(t);
-  const response = await fetch(`${base}/api/staticmap?${PTS}`);
+  const { base, token } = await running(t);
+  const response = await staticPost(base, token);
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), { error: 'STATICMAP_FAILED', code: '20003' });
   assert.equal(fixture.requests.length, 2);
-  const leaked = JSON.stringify({ error: 'STATICMAP_FAILED', code: '20003' }) + logs.join(' ');
-  assert.ok(!leaked.includes('test-service-key-secret-value'));
-  assert.ok(logs.join(' ').includes('***'));
+  const logged = logs.join(' ');
+  assert.ok(!logged.includes('test-service-key-secret-value'));
+  assert.ok(!/121\.4|31\.2|121\.5|31\.3|31\.2205/.test(logged), logged);
+  assert.ok(logged.includes('cache='));
 });
 test('启动清理30天以上的静态图缓存', async t => {
   const dir = await tempCacheDir(t);
@@ -98,12 +133,94 @@ test('启动清理30天以上的静态图缓存', async t => {
 });
 test('没有授权同意不能调用地图', async t => { const { base, token } = await running(t); const r = await post(base, token, { ...point, consent: false }); assert.equal(r.status, 400); assert.equal((await r.json()).code, 'CONSENT_REQUIRED'); });
 test('跨站请求、无令牌、错误Host均被拒绝', async t => { const { base, token } = await running(t); assert.equal((await post(base, '', point)).status, 403); assert.equal((await post(base, token, point, 'resolve', { Origin: 'https://example.com' })).status, 403); const hostStatus = await new Promise((resolve, reject) => { http.get(`${base}/api/config`, { headers: { Host: 'attacker.example' } }, response => { response.resume(); resolve(response.statusCode); }).on('error', reject); }); assert.equal(hostStatus, 403); });
-test('配置未就绪返回503且不伪造推荐', async t => { const { base, token } = await running(t, { configured: false }); const response = await post(base, token, { ...createDefaultState(), consent: true }, 'plan'); assert.equal(response.status, 503); const body = await response.json(); assert.equal(body.code, 'NOT_CONFIGURED'); assert.ok(!body.venues); });
+test('配置未就绪返回503且不伪造推荐', async t => { const { base, token } = await running(t, { configured: false }); const response = await post(base, token, { ...createDefaultState(), consent: true, planId: PLAN_A }, 'plan'); assert.equal(response.status, 503); const body = await response.json(); assert.equal(body.code, 'NOT_CONFIGURED'); assert.ok(!body.venues); });
 test('服务端模块、测试、环境文件不对网页开放', async t => { const { base } = await running(t); for (const path of ['route-service.mjs', 'server.mjs', '.env', 'tests/provider-fixture.mjs', '../package.json', '%2e%2e%2fpackage.json']) assert.equal((await fetch(`${base}/${path}`)).status, 404); });
-test('安全响应禁缓存、禁嗅探和第三方脚本', async t => { const { base } = await running(t); const response = await fetch(base); assert.equal(response.headers.get('Cache-Control'), 'no-store'); assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff'); assert.match(response.headers.get('Content-Security-Policy'), /script-src 'self'/); });
+test('HTML禁缓存；静态资源可协商缓存并返回304', async t => {
+  const { base } = await running(t);
+  const html = await fetch(base);
+  assert.equal(html.headers.get('cache-control'), 'no-store');
+  assert.equal(html.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(html.headers.get('content-security-policy'), /script-src 'self'/);
+  const first = await fetch(`${base}/styles.css`);
+  assert.equal(first.status, 200);
+  assert.match(first.headers.get('cache-control'), /max-age=3600/);
+  const etag = first.headers.get('etag');
+  assert.ok(etag);
+  const second = await fetch(`${base}/styles.css`, { headers: { 'If-None-Match': etag } });
+  assert.equal(second.status, 304);
+});
+test('健康检查不泄露密钥并给出队列与规划计数', async t => {
+  withEnv(t, { AMAP_WEB_SERVICE_KEY: 'health-secret-value' });
+  const { base } = await running(t);
+  const response = await fetch(`${base}/api/health`);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.configured, true);
+  assert.equal(body.staticMap, true);
+  assert.equal(typeof body.uptimeSeconds, 'number');
+  assert.equal(typeof body.activePlans, 'number');
+  assert.equal(typeof body.queueDepth, 'number');
+  assert.equal(typeof body.plansToday, 'number');
+  assert.ok(!JSON.stringify(body).includes('health-secret-value'));
+});
 test('错误类型、非法JSON和超大请求被拒绝', async t => { const { base, token } = await running(t); assert.equal((await post(base, token, point, 'resolve', { 'Content-Type': 'text/plain' })).status, 415); const bad = await fetch(`${base}/api/resolve`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-App-Token': token }, body: 'invalid' }); assert.equal(bad.status, 400); assert.equal((await post(base, token, { consent: true, x: 'x'.repeat(33000) })).status, 413); });
-test('HTTP端到端完成转换核验与真实计算链（供应商为测试替身）', async t => { const { base, token } = await running(t); const resolve = await post(base, token, point); assert.equal(resolve.status, 200); assert.equal((await resolve.json()).lng, 121.405); const state = createDefaultState(); state.members.forEach((m, i) => m.origin = { lng: 121.4 + i * .1, lat: 31.2, system: 'gcj02' }); const response = await post(base, token, { ...state, consent: true }, 'plan'); assert.equal(response.status, 200); const result = await response.json(); assert.equal(result.venues[0].id, 'test-0'); assert.equal(result.meta.routePairs, 8); });
-test('同一服务同时只执行一个规划，保护接口配额', async t => { let release; const service = { configured: true, plan: () => new Promise(resolve => { release = resolve; }) }; const { base, token } = await running(t, service); const first = post(base, token, { consent: true }, 'plan'); await new Promise(resolve => { const inspect = () => release ? resolve() : setImmediate(inspect); inspect(); }); const second = await post(base, token, { consent: true }, 'plan'); assert.equal(second.status, 429); release({ venues: [] }); assert.equal((await first).status, 200); });
+test('HTTP端到端完成转换核验与真实计算链（供应商为测试替身）', async t => { const { base, token } = await running(t); const resolve = await post(base, token, point); assert.equal(resolve.status, 200); assert.equal((await resolve.json()).lng, 121.405); const state = createDefaultState(); state.members.forEach((m, i) => m.origin = { lng: 121.4 + i * .1, lat: 31.2, system: 'gcj02' }); const response = await post(base, token, { ...state, consent: true, planId: PLAN_A }, 'plan'); assert.equal(response.status, 200); const result = await response.json(); assert.equal(result.venues[0].id, 'test-0'); assert.equal(result.meta.routePairs, 8); });
+test('缺少 planId 的规划请求被拒绝', async t => { const { base, token } = await running(t); const response = await post(base, token, { consent: true }, 'plan'); assert.equal(response.status, 400); assert.equal((await response.json()).code, 'PLAN_ID_REQUIRED'); });
+test('同一 IP 同时只执行一个规划，保护接口配额', async t => {
+  let release;
+  const service = { configured: true, plan: () => new Promise(resolve => { release = resolve; }) };
+  const { base, token } = await running(t, service);
+  const first = post(base, token, { consent: true, planId: PLAN_A }, 'plan');
+  await new Promise(resolve => { const inspect = () => release ? resolve() : setImmediate(inspect); inspect(); });
+  const second = await post(base, token, { consent: true, planId: PLAN_B }, 'plan');
+  assert.equal(second.status, 429);
+  assert.match(second.headers.get('retry-after'), /^\d+$/);
+  release({ venues: [] });
+  assert.equal((await first).status, 200);
+});
+test('不同 IP 的两个规划可并行，进度互不串台', async t => {
+  const releases = [];
+  const service = { configured: true, plan: (input, signal, onProgress) => { onProgress?.({ phase: 'route', done: input.members?.length || 1, total: 8, candidates: 4 }); return new Promise(resolve => releases.push(() => resolve({ venues: [] }))); } };
+  const { base, token } = await running(t, service);
+  const first = post(base, token, { consent: true, planId: PLAN_A, members: [{ id: 1 }] }, 'plan', { 'X-Forwarded-For': '203.0.113.1' });
+  const second = post(base, token, { consent: true, planId: PLAN_B, members: [{ id: 1 }, { id: 2 }, { id: 3 }] }, 'plan', { 'X-Forwarded-For': '203.0.113.2' });
+  await new Promise(resolve => { const inspect = () => releases.length === 2 ? resolve() : setImmediate(inspect); inspect(); });
+  const progressA = await (await fetch(`${base}/api/plan-progress?planId=${PLAN_A}`, { headers: { 'X-App-Token': token } })).json();
+  const progressB = await (await fetch(`${base}/api/plan-progress?planId=${PLAN_B}`, { headers: { 'X-App-Token': token } })).json();
+  assert.deepEqual(progressA, { active: true, phase: 'route', done: 1, total: 8, candidates: 4 });
+  assert.deepEqual(progressB, { active: true, phase: 'route', done: 3, total: 8, candidates: 4 });
+  const idle = await (await fetch(`${base}/api/plan-progress?planId=plan-cccccccccccccccc`, { headers: { 'X-App-Token': token } })).json();
+  assert.deepEqual(idle, { active: false });
+  releases.forEach(release => release());
+  assert.equal((await first).status, 200);
+  assert.equal((await second).status, 200);
+});
+test('单 IP 请求超过每分钟上限返回429', async t => {
+  const { base, token } = await running(t, fixtureService(), { rateLimitPerMin: 2 });
+  assert.equal((await post(base, token, point)).status, 200);
+  assert.equal((await post(base, token, point)).status, 200);
+  const third = await post(base, token, point);
+  assert.equal(third.status, 429);
+  assert.match(third.headers.get('retry-after'), /^\d+$/);
+});
+test('ALLOWED_HOSTS 与 PUBLIC_ORIGIN 生效，未列出的来源被拒绝', async t => {
+  withEnv(t, { AMAP_WEB_SERVICE_KEY: undefined, AMAP_KEY: undefined });
+  const server = createServer({ service: fixtureService(), allowedHosts: ['meethalfway.cn'], publicOrigin: 'https://meethalfway.cn' });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const allowed = await rawRequest(base, { path: '/api/config', headers: { Host: 'meethalfway.cn' } });
+  assert.equal(allowed.status, 200);
+  const token = JSON.parse(allowed.body).token;
+  const badHost = await rawRequest(base, { path: '/api/config', headers: { Host: 'attacker.example' } });
+  assert.equal(badHost.status, 403);
+  const body = JSON.stringify({ ...point });
+  const allowedPost = await rawRequest(base, { method: 'POST', path: '/api/resolve', headers: { Host: 'meethalfway.cn', 'Content-Type': 'application/json', 'X-App-Token': token, Origin: 'https://meethalfway.cn', 'Content-Length': Buffer.byteLength(body) }, body });
+  assert.equal(allowedPost.status, 200);
+  const badOrigin = await rawRequest(base, { method: 'POST', path: '/api/resolve', headers: { Host: 'meethalfway.cn', 'Content-Type': 'application/json', 'X-App-Token': token, Origin: 'https://evil.example', 'Content-Length': Buffer.byteLength(body) }, body });
+  assert.equal(badOrigin.status, 403);
+});
 test('静态图缓存超过文件数上限时按时间淘汰最旧文件', async t => {
   const dir = await tempCacheDir(t);
   withEnv(t, { STATICMAP_CACHE_DIR: dir });
@@ -127,9 +244,9 @@ test('并发相同静态图请求只向上游发起一次请求', async t => {
     res.writeHead(200, { 'Content-Type': 'image/png' }).end(TINY_PNG);
   });
   withEnv(t, { AMAP_STATIC_BASE: fixture.base, STATICMAP_CACHE_DIR: await tempCacheDir(t) });
-  const { base } = await running(t);
-  const first = fetch(`${base}/api/staticmap?${PTS}`);
-  const second = fetch(`${base}/api/staticmap?${PTS}`);
+  const { base, token } = await running(t);
+  const first = staticPost(base, token);
+  const second = staticPost(base, token);
   await new Promise(resolve => { const inspect = () => releaseUpstream ? resolve() : setImmediate(inspect); inspect(); });
   releaseUpstream();
   const [r1, r2] = await Promise.all([first, second]);
@@ -137,21 +254,39 @@ test('并发相同静态图请求只向上游发起一次请求', async t => {
   assert.equal(r2.status, 200);
   assert.equal(fixture.requests.length, 1);
 });
-test('plan-progress 校验令牌并反映规划进度状态', async t => {
+test('规划日志只记数量与耗时，不含坐标与姓名', async t => {
+  const logs = [], original = console.log;
+  console.log = (...args) => logs.push(args.join(' '));
+  t.after(() => { console.log = original; });
+  const { base, token } = await running(t);
+  const state = createDefaultState();
+  state.members[0].name = '张三';
+  state.members.forEach((m, i) => m.origin = { lng: 121.4 + i * .1, lat: 31.2, system: 'gcj02' });
+  const response = await post(base, token, { ...state, consent: true, planId: PLAN_A }, 'plan');
+  assert.equal(response.status, 200);
+  const line = logs.find(entry => entry.includes('"event":"plan"'));
+  assert.ok(line, logs.join('\n'));
+  assert.ok(!/121\.4|31\.2|张三/.test(line), line);
+  assert.equal(JSON.parse(line).members, 2);
+  assert.equal(JSON.parse(line).routePairs, 8);
+});
+test('plan-progress 校验令牌并按 planId 返回各自进度', async t => {
   let release;
   const service = { configured: true, plan: (input, signal, onProgress) => { onProgress?.({ phase: 'route', done: 3, total: 8, candidates: 4 }); return new Promise(resolve => { release = resolve; }); } };
   const { base, token } = await running(t, service);
-  assert.equal((await fetch(`${base}/api/plan-progress`)).status, 403);
+  assert.equal((await fetch(`${base}/api/plan-progress?planId=${PLAN_A}`)).status, 403);
   const idle = await fetch(`${base}/api/plan-progress`, { headers: { 'X-App-Token': token } });
   assert.equal(idle.status, 200);
   assert.deepEqual(await idle.json(), { active: false });
-  const runningPlan = post(base, token, { consent: true }, 'plan');
+  const runningPlan = post(base, token, { consent: true, planId: PLAN_A }, 'plan');
   await new Promise(resolve => { const inspect = () => release ? resolve() : setImmediate(inspect); inspect(); });
-  const active = await fetch(`${base}/api/plan-progress`, { headers: { 'X-App-Token': token } });
+  const active = await fetch(`${base}/api/plan-progress?planId=${PLAN_A}`, { headers: { 'X-App-Token': token } });
   assert.equal(active.status, 200);
   assert.deepEqual(await active.json(), { active: true, phase: 'route', done: 3, total: 8, candidates: 4 });
+  const other = await fetch(`${base}/api/plan-progress?planId=${PLAN_B}`, { headers: { 'X-App-Token': token } });
+  assert.deepEqual(await other.json(), { active: false });
   release({ venues: [] });
   await runningPlan;
-  const after = await fetch(`${base}/api/plan-progress`, { headers: { 'X-App-Token': token } });
+  const after = await fetch(`${base}/api/plan-progress?planId=${PLAN_A}`, { headers: { 'X-App-Token': token } });
   assert.deepEqual(await after.json(), { active: false });
 });

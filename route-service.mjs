@@ -73,36 +73,39 @@ export function chooseRoute(routes, state, buffer) {
   return route ? { ...route, providerSeconds: route.durationSeconds, bufferSeconds: buffer * 60, durationSeconds: route.durationSeconds + buffer * 60 } : null;
 }
 export function createAmapClient({ key, fetchImpl = fetch, minInterval = 350 } = {}) {
-  let queue = Promise.resolve(), nextStart = 0;
+  let queue = Promise.resolve(), nextStart = 0, pending = 0;
   async function request(endpoint, params, signal) {
     if (!key) throw new ServiceError('NOT_CONFIGURED', '地图服务未配置：须在服务端设置高德 Web 服务密钥后重启。', 503);
-    const turn = queue.then(async () => {
-      signal?.throwIfAborted();
-      const delay = Math.max(0, nextStart - Date.now());
-      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-      signal?.throwIfAborted();
-      nextStart = Date.now() + minInterval;
-    });
-    queue = turn.catch(() => {});
-    await turn;
-    const url = new URL(endpoint, 'https://restapi.amap.com');
-    url.search = new URLSearchParams({ key, output: 'JSON', ...params });
-    let data;
+    pending++;
     try {
-      const response = await fetchImpl(url, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000), redirect: 'error' });
-      if (!response.ok) throw new Error('upstream');
-      data = await response.json();
-    } catch {
-      signal?.throwIfAborted();
-      throw new ServiceError('PROVIDER_UNAVAILABLE', '地图服务连接失败或超时，本次未生成推荐，请稍后重试。');
-    }
-    if (data?.status !== '1') {
-      const code = /^\d{5}$/.test(text(data?.infocode)) ? data.infocode : 'UNKNOWN';
-      throw new ServiceError('PROVIDER_REJECTED', `地图服务拒绝请求（${code}），请检查服务端密钥、接口权限与配额。`);
-    }
-    return data;
+      const turn = queue.then(async () => {
+        signal?.throwIfAborted();
+        const delay = Math.max(0, nextStart - Date.now());
+        if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+        signal?.throwIfAborted();
+        nextStart = Date.now() + minInterval;
+      });
+      queue = turn.catch(() => {});
+      await turn;
+      const url = new URL(endpoint, 'https://restapi.amap.com');
+      url.search = new URLSearchParams({ key, output: 'JSON', ...params });
+      let data;
+      try {
+        const response = await fetchImpl(url, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000), redirect: 'error' });
+        if (!response.ok) throw new Error('upstream');
+        data = await response.json();
+      } catch {
+        signal?.throwIfAborted();
+        throw new ServiceError('PROVIDER_UNAVAILABLE', '地图服务连接失败或超时，本次未生成推荐，请稍后重试。');
+      }
+      if (data?.status !== '1') {
+        const code = /^\d{5}$/.test(text(data?.infocode)) ? data.infocode : 'UNKNOWN';
+        throw new ServiceError('PROVIDER_REJECTED', `地图服务拒绝请求（${code}），请检查服务端密钥、接口权限与配额。`);
+      }
+      return data;
+    } finally { pending--; }
   }
-  return { request, configured: Boolean(key) };
+  return { request, configured: Boolean(key), stats: () => ({ pending }) };
 }
 async function mapLimited(items, operation, concurrency = 2) {
   const results = new Array(items.length);
@@ -208,5 +211,5 @@ export function createRouteService(client) {
       meta: { discovered: pool.size, evaluated: candidates.length, routePairs: jobs.length, incomplete: summary.incomplete, overLimit: summary.overLimit, omitted: complete.length - summary.incomplete - summary.overLimit - ranked.length, seedCount: seeds.length, radiusMeters, city: members[0].origin.city }
     };
   }
-  return { search, resolveOrigin, plan, configured: client.configured };
+  return { search, resolveOrigin, plan, configured: client.configured, stats: () => client.stats?.() || { pending: 0 } };
 }

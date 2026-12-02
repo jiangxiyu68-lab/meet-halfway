@@ -28,8 +28,9 @@ let config = { configured: false, loading: true }, data = null, results = [], se
 let busy = false, message = '', planController, revision = 0, plannerExpanded = false, consent = false;
 let dialogController, dialogEpoch = 0, draftVersion = 0, editingId, searchResults = [], draftInfo = {}, detailVenue, focusReturn, toastTimer;
 let mapMode = 'schematic', mapLoading = false, mapError = '', mapStaticHidden = false, staticMapUrl = '', staticMapSignature = '', staticMapEpoch = 0;
-let progressText = '', progressTimer = null;
+let progressText = '', progressTimer = null, planId = '';
 const staticMapCache = new Map();
+const newPlanId = () => globalThis.crypto?.randomUUID?.() || `plan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 const minutes = seconds => Math.ceil(seconds / 60);
 const avatar = (m, i) => `<span class="avatar" style="--person:${colors[i % colors.length]}">${h(m.name.slice(0, 1))}</span>`;
 function persist() { try { localStorage.setItem('meet-halfway-v2', JSON.stringify(savedPreferences(state))); } catch {} }
@@ -45,7 +46,7 @@ function startProgress(version) {
   progressTimer = setInterval(async () => {
     if (version !== revision || !busy) { stopProgress(); return; }
     try {
-      const response = await fetch('/api/plan-progress', { headers: { 'X-App-Token': config.token || '' } });
+      const response = await fetch(`/api/plan-progress?planId=${encodeURIComponent(planId)}`, { headers: { 'X-App-Token': config.token || '' } });
       if (!response.ok) return;
       const p = await response.json();
       if (p.active && version === revision && busy) {
@@ -57,7 +58,7 @@ function startProgress(version) {
   }, 600);
 }
 function resetRealMap() { staticMapEpoch++; staticMapUrl = ''; staticMapSignature = ''; }
-function invalidate() { revision++; planController?.abort(); stopProgress(); busy = false; data = null; results = []; detailVenue = null; selectedId = null; message = ''; mapMode = 'schematic'; staticMapCache.clear(); resetRealMap(); persist(); }
+function invalidate() { revision++; planController?.abort(); stopProgress(); busy = false; data = null; results = []; detailVenue = null; selectedId = null; message = ''; mapMode = 'schematic'; planId = ''; staticMapCache.clear(); resetRealMap(); persist(); }
 function toast(text) { const element = document.querySelector('#toast'); element.textContent = text; element.classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => element.classList.remove('visible'), 4000); }
 async function api(endpoint, body, signal) {
   const response = await fetch(`/api/${endpoint}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-App-Token': config.token || '' }, body: JSON.stringify({ ...body, consent: true }), signal });
@@ -108,10 +109,11 @@ function renderMapModes() {
   return `<div class="map-modes" role="group" aria-label="地图模式">${[['schematic', '示意图', 'scale'], ['real', '真实地图', 'pin']].map(([mode, label, glyph]) => `<button type="button" data-action="map-mode" data-id="${mode}" class="${mapMode === mode ? 'active' : ''}" aria-pressed="${mapMode === mode}"${mapLoading ? ' disabled' : ''}>${icon(glyph)}${label}</button>`).join('')}</div>`;
 }
 const mapSignatureFor = selected => `${mapOrigins().map(p => `${p.lng},${p.lat}`).join('|')}#${selected?.id || ''}`;
-function staticMapQuery(selected) {
-  const params = new URLSearchParams({ pts: staticMapEntries().map(entry => `${entry.origin.lng},${entry.origin.lat},${staticColor(entry.index)},${staticLabel(entry.index)}`).join('|') });
-  if (selected) params.set('venue', `${selected.location.lng},${selected.location.lat}`);
-  return params.toString();
+function staticMapBody(selected) {
+  const points = staticMapEntries().map(entry => ({ lng: entry.origin.lng, lat: entry.origin.lat, color: staticColor(entry.index), label: staticLabel(entry.index) }));
+  const body = { points, consent: true };
+  if (selected) body.venue = { lng: selected.location.lng, lat: selected.location.lat };
+  return body;
 }
 function renderStaticMap(selected) {
   const legend = staticMapEntries().map(entry => `<span><i style="background:${colors[entry.index % colors.length]}"></i>${staticLabel(entry.index)} ${h(entry.member.name)}</span>`).join('');
@@ -136,7 +138,7 @@ async function loadStaticMap(selected, signature) {
   const epoch = ++staticMapEpoch;
   mapLoading = true; mapError = ''; render();
   try {
-    const response = await fetch(`/api/staticmap?${staticMapQuery(selected)}`);
+    const response = await fetch('/api/staticmap', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-App-Token': config.token || '' }, body: JSON.stringify(staticMapBody(selected)) });
     if (!response.ok) {
       const body = await response.json().catch(() => null);
       throw new Error(body?.code || body?.error || 'STATICMAP_FAILED');
@@ -261,10 +263,11 @@ async function calculate() {
     validatePreferences(state);
   } catch (error) { message = error.message; render(); return; }
   planController?.abort(); planController = new AbortController(); const version = ++revision;
+  planId = newPlanId();
   busy = true; data = null; render();
   startProgress(version);
   try {
-    const response = await api('plan', state, planController.signal);
+    const response = await api('plan', { ...state, planId }, planController.signal);
     if (version !== revision) return;
     data = response; selectedId = null;
   } catch (error) { if (version === revision && error.name !== 'AbortError') message = error.message; }

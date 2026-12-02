@@ -68,7 +68,15 @@ with sync_playwright() as p:
     expect(page.locator('.venue-card')).to_have_count(0)
     check('未配置密钥时不展示演示场所或分钟数')
     check('未配置密钥时不显示真实地图切换控件', page.locator('.map-modes').count() == 0)
-    check('无密钥时静态图接口返回503', page.evaluate("fetch('/api/staticmap?pts=121.4,31.2,0xD58462,1').then(r => r.status)") == 503)
+    check('无密钥时静态图接口返回503', page.evaluate("""async () => {
+      const config = await (await fetch('/api/config')).json();
+      const response = await fetch('/api/staticmap', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-App-Token': config.token },
+        body: JSON.stringify({ points: [{ lng: 121.4, lat: 31.2, color: '0xD58462', label: '1' }], consent: true })
+      });
+      return response.status;
+    }""") == 503)
     page_csp = page.evaluate("fetch('/').then(r => r.headers.get('content-security-policy'))")
     check('页面CSP不含高德脚本源与unsafe-eval', page_csp and 'amap' not in page_csp and 'autonavi' not in page_csp and 'unsafe-eval' not in page_csp)
     check('页面加载不会请求定位权限', page.evaluate('window.__geoCalls') == 0)

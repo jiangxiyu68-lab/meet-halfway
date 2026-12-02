@@ -10,7 +10,6 @@ import json
 import re
 import sys
 import time
-import urllib.parse
 import urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -151,8 +150,17 @@ with sync_playwright() as p:
     browser.close()
 
 if MODE == 'real' and report.get('success'):
-    params = urllib.parse.urlencode({'pts': '121.4,31.2,0xD58462,1|121.5,31.22,0x719B84,2', 'venue': '121.45,31.2205'})
-    request = urllib.request.Request(f'{BASE}/api/staticmap?{params}')
+    config = json.loads(urllib.request.urlopen(f'{BASE}/api/config', timeout=10).read().decode('utf-8'))
+    payload = json.dumps({
+        'points': [
+            {'lng': 121.4, 'lat': 31.2, 'color': '0xD58462', 'label': '1'},
+            {'lng': 121.5, 'lat': 31.22, 'color': '0x719B84', 'label': '2'}
+        ],
+        'venue': {'lng': 121.45, 'lat': 31.2205},
+        'consent': True
+    }).encode('utf-8')
+    request = urllib.request.Request(f'{BASE}/api/staticmap', data=payload, method='POST',
+                                     headers={'Content-Type': 'application/json', 'X-App-Token': config['token']})
     started = time.time()
     with urllib.request.urlopen(request, timeout=20) as response:
         body = response.read()
