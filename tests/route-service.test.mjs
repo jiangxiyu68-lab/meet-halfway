@@ -41,6 +41,37 @@ test('5公里候选不足3个时自动扩至10公里兜底补搜', async () => {
   assert.equal(result.meta.radiusMeters, 10000);
   assert.ok(calls.some(c => c.path.endsWith('/place/around') && c.radius === '10000'));
 });
+test('单条路线上游失败时返回部分结果并标记降级', async () => {
+  const original = fixtureFetch();
+  let transit = 0;
+  const fetchImpl = async (url, opts) => {
+    if (url.pathname.endsWith('/transit/integrated') && ++transit === 1) return new Response('{}', { status: 500 });
+    return original(url, opts);
+  };
+  const result = await createRouteService(createAmapClient({ key: 'test', fetchImpl, minInterval: 0 })).plan(input());
+  assert.equal(result.meta.degraded, true);
+  assert.equal(result.meta.failedRoutes, 1);
+  assert.ok(result.meta.incomplete >= 1);
+  assert.ok(result.venues.length > 0);
+  assert.ok(result.venues.every(v => v.routes.every(Boolean)));
+});
+test('全部路线失败时不伪装成空结果', async () => {
+  const original = fixtureFetch();
+  const fetchImpl = async (url, opts) => url.pathname.endsWith('/transit/integrated') ? new Response('{}', { status: 500 }) : original(url, opts);
+  await assert.rejects(createRouteService(createAmapClient({ key: 'test', fetchImpl, minInterval: 0 })).plan(input()), { code: 'PROVIDER_UNAVAILABLE' });
+});
+test('部分检索失败时继续出结果并标记降级', async () => {
+  const original = fixtureFetch();
+  let around = 0;
+  const fetchImpl = async (url, opts) => {
+    if (url.pathname.endsWith('/place/around') && ++around === 1) return new Response('{}', { status: 500 });
+    return original(url, opts);
+  };
+  const result = await createRouteService(createAmapClient({ key: 'test', fetchImpl, minInterval: 0 })).plan(input());
+  assert.equal(result.meta.degraded, true);
+  assert.equal(result.meta.failedDiscovery, 1);
+  assert.ok(result.venues.length > 0);
+});
 test('plan 上报各阶段进度且不含任何隐私字段', async () => {
   const events = [];
   await fixtureService().plan(input(), undefined, progress => events.push(progress));

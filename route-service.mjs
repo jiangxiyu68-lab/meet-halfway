@@ -107,13 +107,17 @@ export function createAmapClient({ key, fetchImpl = fetch, minInterval = 350 } =
   }
   return { request, configured: Boolean(key), stats: () => ({ pending }) };
 }
-async function mapLimited(items, operation, concurrency = 2) {
+async function mapLimited(items, operation, concurrency = 2, failures = null) {
   const results = new Array(items.length);
-  let index = 0, failed = false;
+  let index = 0, fatal = null;
   await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, async () => {
-    while (index < items.length && !failed) {
+    while (index < items.length && !fatal) {
       const i = index++;
-      try { results[i] = await operation(items[i], i); } catch (error) { failed = true; throw error; }
+      try { results[i] = await operation(items[i], i); }
+      catch (error) {
+        if (!failures) { fatal = error; throw error; }
+        failures.push({ index: i, error });
+      }
     }
   }));
   return results;
@@ -163,15 +167,20 @@ export function createRouteService(client) {
     const interests = INTERESTS.filter(i => !input.interests.length || input.interests.includes(i.id));
     const searches = seeds.flatMap(seed => interests.map(interest => ({ seed, interest })));
     const pool = new Map();
+    const discoveryFailures = [];
     async function searchAround(radius) {
       let discoverDone = 0;
       onProgress?.({ phase: 'discover', done: 0, total: searches.length, radiusMeters: radius });
       const groups = await mapLimited(searches, async ({ seed, interest }) => {
-        const data = await client.request('/v3/place/around', { location: coordinates(seed), city: citycode, radius: String(radius), types: interest.types, sortrule: 'weight', offset: '8', page: '1', extensions: 'all' }, signal);
-        onProgress?.({ phase: 'discover', done: ++discoverDone, total: searches.length, radiusMeters: radius });
-        return list(data.pois).map(p => normalizePoi(p, [interest.id])).filter(p => p && p.citycode === citycode);
-      });
+        try {
+          const data = await client.request('/v3/place/around', { location: coordinates(seed), city: citycode, radius: String(radius), types: interest.types, sortrule: 'weight', offset: '8', page: '1', extensions: 'all' }, signal);
+          return list(data.pois).map(p => normalizePoi(p, [interest.id])).filter(p => p && p.citycode === citycode);
+        } finally {
+          onProgress?.({ phase: 'discover', done: ++discoverDone, total: searches.length, radiusMeters: radius });
+        }
+      }, 2, discoveryFailures);
       for (let i = 0; i < 8; i++) for (const group of groups) {
+        if (!group) continue;
         const poi = group[i];
         if (!poi) continue;
         if (pool.has(poi.id)) pool.get(poi.id).tags = [...new Set([...pool.get(poi.id).tags, ...poi.tags])];
@@ -184,31 +193,37 @@ export function createRouteService(client) {
       radiusMeters = 10000;
       await searchAround(10000);
     }
+    if (!pool.size && discoveryFailures.length) throw new ServiceError('PROVIDER_UNAVAILABLE', '地点检索未返回可用结果，请稍后重试。');
     const candidates = [...pool.values()].slice(0, 12);
     const jobs = candidates.flatMap((venue, venueIndex) => members.map((member, memberIndex) => ({ venue, venueIndex, member, memberIndex })));
     const routeMatrix = candidates.map(() => new Array(members.length).fill(null));
+    const routeFailures = [];
     let routeDone = 0;
     onProgress?.({ phase: 'route', done: 0, total: jobs.length, candidates: candidates.length });
     await mapLimited(jobs, async ({ venue, venueIndex, member, memberIndex }) => {
-      const start = beijingDateTime(new Date(parseDeparture(input.departure).getTime() + member.buffer * 60000));
-      const params = { origin: coordinates(member.origin), destination: coordinates(venue.location), city1: citycode, city2: citycode, strategy: '8', AlternativeRoute: '5', nightflag: '1', date: start.slice(0, 10), time: start.slice(11).replace(':', '-'), show_fields: 'cost' };
-      const transit = await client.request('/v5/direction/transit/integrated', params, signal);
-      if (!transit.route || !Array.isArray(transit.route.transits)) throw new ServiceError('INVALID_ROUTE_RESPONSE', '地图公交响应缺少路线字段，未将其当作零耗时。');
-      const routes = transit.route.transits.map(normalizeTransit).filter(Boolean);
-      if (distanceMeters(member.origin, venue.location) <= input.maxWalking) {
-        const walking = await client.request('/v5/direction/walking', { origin: params.origin, destination: params.destination, show_fields: 'cost', alternative_route: '1' }, signal);
-        if (!walking.route || !Array.isArray(walking.route.paths)) throw new ServiceError('INVALID_ROUTE_RESPONSE', '地图步行响应缺少路线字段，未生成估算值。');
-        routes.push(...walking.route.paths.map(normalizeWalking).filter(Boolean));
+      try {
+        const start = beijingDateTime(new Date(parseDeparture(input.departure).getTime() + member.buffer * 60000));
+        const params = { origin: coordinates(member.origin), destination: coordinates(venue.location), city1: citycode, city2: citycode, strategy: '8', AlternativeRoute: '5', nightflag: '1', date: start.slice(0, 10), time: start.slice(11).replace(':', '-'), show_fields: 'cost' };
+        const transit = await client.request('/v5/direction/transit/integrated', params, signal);
+        if (!transit.route || !Array.isArray(transit.route.transits)) throw new ServiceError('INVALID_ROUTE_RESPONSE', '地图公交响应缺少路线字段，未将其当作零耗时。');
+        const routes = transit.route.transits.map(normalizeTransit).filter(Boolean);
+        if (distanceMeters(member.origin, venue.location) <= input.maxWalking) {
+          const walking = await client.request('/v5/direction/walking', { origin: params.origin, destination: params.destination, show_fields: 'cost', alternative_route: '1' }, signal);
+          if (!walking.route || !Array.isArray(walking.route.paths)) throw new ServiceError('INVALID_ROUTE_RESPONSE', '地图步行响应缺少路线字段，未生成估算值。');
+          routes.push(...walking.route.paths.map(normalizeWalking).filter(Boolean));
+        }
+        routeMatrix[venueIndex][memberIndex] = chooseRoute(routes, input, member.buffer);
+      } finally {
+        onProgress?.({ phase: 'route', done: ++routeDone, total: jobs.length, candidates: candidates.length });
       }
-      routeMatrix[venueIndex][memberIndex] = chooseRoute(routes, input, member.buffer);
-      onProgress?.({ phase: 'route', done: ++routeDone, total: jobs.length, candidates: candidates.length });
-    });
+    }, 2, routeFailures);
+    if (jobs.length && routeFailures.length === jobs.length) throw routeFailures[0].error;
     const complete = candidates.map((venue, i) => ({ ...venue, routes: routeMatrix[i] }));
     const ranked = rankVenues({ ...input, members }, complete);
     const summary = summarizeCandidates(complete, input.limit);
     return {
       venues: ranked, candidates: complete, members, generatedAt: new Date().toISOString(), departure: input.departure,
-      meta: { discovered: pool.size, evaluated: candidates.length, routePairs: jobs.length, incomplete: summary.incomplete, overLimit: summary.overLimit, omitted: complete.length - summary.incomplete - summary.overLimit - ranked.length, seedCount: seeds.length, radiusMeters, city: members[0].origin.city }
+      meta: { discovered: pool.size, evaluated: candidates.length, routePairs: jobs.length, incomplete: summary.incomplete, overLimit: summary.overLimit, omitted: complete.length - summary.incomplete - summary.overLimit - ranked.length, seedCount: seeds.length, radiusMeters, city: members[0].origin.city, degraded: discoveryFailures.length + routeFailures.length > 0, failedDiscovery: discoveryFailures.length, failedRoutes: routeFailures.length }
     };
   }
   return { search, resolveOrigin, plan, configured: client.configured, stats: () => client.stats?.() || { pending: 0 } };

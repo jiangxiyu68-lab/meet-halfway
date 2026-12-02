@@ -35,6 +35,8 @@ def open_member(page, member=1):
         page.locator('[data-action="toggle"]').click()
     page.locator(f'[data-action="member"][data-id="{member}"]').click()
     expect(page.locator('#member-form')).to_be_visible()
+    if not page.locator('#search-city').input_value():
+        page.locator('#search-city').fill('上海')
 
 def save_point(page, lng, lat='31.2', name=None, label='测试私人入口', connected=True, buffer='0'):
     if name is not None:
