@@ -1,0 +1,1176 @@
+{
+  "venues": [
+    {
+      "id": "B00156ZJV0",
+      "name": "淮茂绿地",
+      "address": "上海市黄浦区茂名南路59-14号(陕西南路地铁站3号口步行250米)",
+      "location": {
+        "lng": 121.460927,
+        "lat": 31.217586,
+        "system": "gcj02"
+      },
+      "citycode": "021",
+      "entryKind": "地图提供的入口",
+      "tags": [
+        "walk"
+      ],
+      "category": "风景名胜;公园广场;城市广场",
+      "routes": [
+        {
+          "mode": "transit",
+          "durationSeconds": 1051,
+          "walkingMeters": 659,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 119 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "上海图书馆 → 陕西南路 · 地铁10号线(虹桥火车站--基隆路)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 540 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1051,
+          "bufferSeconds": 0
+        },
+        {
+          "mode": "transit",
+          "durationSeconds": 1363,
+          "walkingMeters": 865,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 685 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "人民广场 → 陕西南路 · 地铁1号线(富锦路--莘庄)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 180 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1363,
+          "bufferSeconds": 0
+        }
+      ],
+      "max": 22.716666666666665,
+      "min": 17.516666666666666,
+      "total": 40.233333333333334,
+      "mean": 20.116666666666667,
+      "spread": 5.199999999999999,
+      "fairCost": 17.201666666666668,
+      "times": [
+        17.516666666666666,
+        22.716666666666665
+      ],
+      "matches": [
+        "walk"
+      ]
+    },
+    {
+      "id": "B0K091WWM1",
+      "name": "Ditto cafe Bar",
+      "address": "上海市黄浦区淮海中路514号",
+      "location": {
+        "lng": 121.469375,
+        "lat": 31.22113,
+        "system": "gcj02"
+      },
+      "citycode": "021",
+      "entryKind": "地图提供的入口",
+      "tags": [
+        "coffee"
+      ],
+      "category": "餐饮服务;咖啡厅;咖啡厅",
+      "routes": [
+        {
+          "mode": "transit",
+          "durationSeconds": 1394,
+          "walkingMeters": 170,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 170 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "淮海中路乌鲁木齐中路 → 淮海中路重庆南路 · 926路(上海体育馆--老西门)",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1394,
+          "bufferSeconds": 0
+        },
+        {
+          "mode": "walk",
+          "durationSeconds": 975,
+          "walkingMeters": 1219,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "全程步行 1219 米",
+              "seconds": 975
+            }
+          ],
+          "providerSeconds": 975,
+          "bufferSeconds": 0
+        }
+      ],
+      "max": 23.233333333333334,
+      "min": 16.25,
+      "total": 39.483333333333334,
+      "mean": 19.741666666666667,
+      "spread": 6.983333333333334,
+      "fairCost": 18.009166666666665,
+      "times": [
+        23.233333333333334,
+        16.25
+      ],
+      "matches": [
+        "coffee"
+      ]
+    },
+    {
+      "id": "B0L30CLQ4H",
+      "name": "BOYCAFE(淮海中路店)",
+      "address": "上海市黄浦区瑞金二路街道淮海中路937号1-2F",
+      "location": {
+        "lng": 121.459077,
+        "lat": 31.216685,
+        "system": "gcj02"
+      },
+      "citycode": "021",
+      "entryKind": "地图提供的入口",
+      "tags": [
+        "coffee"
+      ],
+      "category": "餐饮服务;咖啡厅;咖啡厅",
+      "routes": [
+        {
+          "mode": "transit",
+          "durationSeconds": 774,
+          "walkingMeters": 395,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 119 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "上海图书馆 → 陕西南路 · 地铁10号线(虹桥火车站--基隆路)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 276 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 774,
+          "bufferSeconds": 0
+        },
+        {
+          "mode": "transit",
+          "durationSeconds": 1366,
+          "walkingMeters": 856,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 685 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "人民广场 → 陕西南路 · 地铁1号线(富锦路--莘庄)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 171 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1366,
+          "bufferSeconds": 0
+        }
+      ],
+      "max": 22.766666666666666,
+      "min": 12.9,
+      "total": 35.666666666666664,
+      "mean": 17.833333333333332,
+      "spread": 9.866666666666665,
+      "fairCost": 18.40333333333333,
+      "times": [
+        12.9,
+        22.766666666666666
+      ],
+      "matches": [
+        "coffee"
+      ]
+    },
+    {
+      "id": "B0H1TCKSKM",
+      "name": "right here right now 来喝来闹咖啡店",
+      "address": "上海市黄浦区老重庆中路54号",
+      "location": {
+        "lng": 121.470483,
+        "lat": 31.222182,
+        "system": "gcj02"
+      },
+      "citycode": "021",
+      "entryKind": "地图地点坐标（入口未核实）",
+      "tags": [
+        "coffee"
+      ],
+      "category": "餐饮服务;咖啡厅;咖啡厅",
+      "routes": [
+        {
+          "mode": "transit",
+          "durationSeconds": 1614,
+          "walkingMeters": 382,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 170 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "淮海中路乌鲁木齐中路 → 淮海中路重庆南路 · 926路(上海体育馆--老西门)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 212 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1614,
+          "bufferSeconds": 0
+        },
+        {
+          "mode": "walk",
+          "durationSeconds": 803,
+          "walkingMeters": 1004,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "全程步行 1004 米",
+              "seconds": 803
+            }
+          ],
+          "providerSeconds": 803,
+          "bufferSeconds": 0
+        }
+      ],
+      "max": 26.9,
+      "min": 13.383333333333333,
+      "total": 40.28333333333333,
+      "mean": 20.141666666666666,
+      "spread": 13.516666666666666,
+      "fairCost": 22.209166666666665,
+      "times": [
+        26.9,
+        13.383333333333333
+      ],
+      "matches": [
+        "coffee"
+      ]
+    },
+    {
+      "id": "B0FFF9LVS2",
+      "name": "黑石公寓旧址",
+      "address": "上海市徐汇区复兴中路1331号",
+      "location": {
+        "lng": 121.452516,
+        "lat": 31.211312,
+        "system": "gcj02"
+      },
+      "citycode": "021",
+      "entryKind": "地图提供的入口",
+      "tags": [
+        "walk"
+      ],
+      "category": "风景名胜;风景名胜相关;旅游景点",
+      "routes": [
+        {
+          "mode": "walk",
+          "durationSeconds": 683,
+          "walkingMeters": 854,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "全程步行 854 米",
+              "seconds": 683
+            }
+          ],
+          "providerSeconds": 683,
+          "bufferSeconds": 0
+        },
+        {
+          "mode": "transit",
+          "durationSeconds": 1895,
+          "walkingMeters": 1334,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 685 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "人民广场 → 常熟路 · 地铁1号线(富锦路--莘庄)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 649 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1895,
+          "bufferSeconds": 0
+        }
+      ],
+      "max": 31.583333333333332,
+      "min": 11.383333333333333,
+      "total": 42.96666666666667,
+      "mean": 21.483333333333334,
+      "spread": 20.2,
+      "fairCost": 27.15833333333333,
+      "times": [
+        11.383333333333333,
+        31.583333333333332
+      ],
+      "matches": [
+        "walk"
+      ]
+    }
+  ],
+  "candidates": [
+    {
+      "id": "B00156ZJV0",
+      "name": "淮茂绿地",
+      "address": "上海市黄浦区茂名南路59-14号(陕西南路地铁站3号口步行250米)",
+      "location": {
+        "lng": 121.460927,
+        "lat": 31.217586,
+        "system": "gcj02"
+      },
+      "citycode": "021",
+      "entryKind": "地图提供的入口",
+      "tags": [
+        "walk"
+      ],
+      "category": "风景名胜;公园广场;城市广场",
+      "routes": [
+        {
+          "mode": "transit",
+          "durationSeconds": 1051,
+          "walkingMeters": 659,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 119 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "上海图书馆 → 陕西南路 · 地铁10号线(虹桥火车站--基隆路)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 540 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1051,
+          "bufferSeconds": 0
+        },
+        {
+          "mode": "transit",
+          "durationSeconds": 1363,
+          "walkingMeters": 865,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 685 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "人民广场 → 陕西南路 · 地铁1号线(富锦路--莘庄)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 180 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1363,
+          "bufferSeconds": 0
+        }
+      ]
+    },
+    {
+      "id": "B0L30CLQ4H",
+      "name": "BOYCAFE(淮海中路店)",
+      "address": "上海市黄浦区瑞金二路街道淮海中路937号1-2F",
+      "location": {
+        "lng": 121.459077,
+        "lat": 31.216685,
+        "system": "gcj02"
+      },
+      "citycode": "021",
+      "entryKind": "地图提供的入口",
+      "tags": [
+        "coffee"
+      ],
+      "category": "餐饮服务;咖啡厅;咖啡厅",
+      "routes": [
+        {
+          "mode": "transit",
+          "durationSeconds": 774,
+          "walkingMeters": 395,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 119 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "上海图书馆 → 陕西南路 · 地铁10号线(虹桥火车站--基隆路)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 276 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 774,
+          "bufferSeconds": 0
+        },
+        {
+          "mode": "transit",
+          "durationSeconds": 1366,
+          "walkingMeters": 856,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 685 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "人民广场 → 陕西南路 · 地铁1号线(富锦路--莘庄)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 171 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1366,
+          "bufferSeconds": 0
+        }
+      ]
+    },
+    {
+      "id": "B0FFILVJD4",
+      "name": "上海音乐学院东方乐器博物馆",
+      "address": "上海市徐汇区淮海中路1189号",
+      "location": {
+        "lng": 121.453204,
+        "lat": 31.214237,
+        "system": "gcj02"
+      },
+      "citycode": "021",
+      "entryKind": "地图提供的入口",
+      "tags": [
+        "walk"
+      ],
+      "category": "风景名胜;风景名胜相关;旅游景点",
+      "routes": [
+        {
+          "mode": "walk",
+          "durationSeconds": 863,
+          "walkingMeters": 1079,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "全程步行 1079 米",
+              "seconds": 863
+            }
+          ],
+          "providerSeconds": 863,
+          "bufferSeconds": 0
+        },
+        {
+          "mode": "transit",
+          "durationSeconds": 1542,
+          "walkingMeters": 938,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 685 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "人民广场 → 常熟路 · 地铁1号线(富锦路--莘庄)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 253 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1542,
+          "bufferSeconds": 0
+        }
+      ]
+    },
+    {
+      "id": "B0LAM5C7YI",
+      "name": "特写南站线下体验空间",
+      "address": "上海市徐汇区淮海中路上方花园1285弄24号3楼",
+      "location": {
+        "lng": 121.452021,
+        "lat": 31.212917,
+        "system": "gcj02"
+      },
+      "citycode": "021",
+      "entryKind": "地图提供的入口",
+      "tags": [
+        "coffee"
+      ],
+      "category": "餐饮服务;咖啡厅;咖啡厅",
+      "routes": [
+        {
+          "mode": "walk",
+          "durationSeconds": 798,
+          "walkingMeters": 997,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "全程步行 997 米",
+              "seconds": 798
+            }
+          ],
+          "providerSeconds": 798,
+          "bufferSeconds": 0
+        },
+        {
+          "mode": "transit",
+          "durationSeconds": 1523,
+          "walkingMeters": 907,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 685 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "人民广场 → 常熟路 · 地铁1号线(富锦路--莘庄)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 222 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1523,
+          "bufferSeconds": 0
+        }
+      ]
+    },
+    {
+      "id": "B0FFFZSAKN",
+      "name": "冬园",
+      "address": "上海市黄浦区瑞金二路街道雁荡路99号",
+      "location": {
+        "lng": 121.469244,
+        "lat": 31.22228,
+        "system": "gcj02"
+      },
+      "citycode": "021",
+      "entryKind": "地图提供的入口",
+      "tags": [
+        "walk"
+      ],
+      "category": "风景名胜;公园广场;城市广场|风景名胜;风景名胜;风景名胜",
+      "routes": [
+        {
+          "mode": "transit",
+          "durationSeconds": 1684,
+          "walkingMeters": 961,
+          "transfers": 1,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 119 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "上海图书馆 → 陕西南路 · 地铁10号线(虹桥火车站--基隆路)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 303 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "陕西南路 → 一大会址·黄陂南路 · 地铁1号线(莘庄--富锦路)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 539 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1684,
+          "bufferSeconds": 0
+        },
+        {
+          "mode": "walk",
+          "durationSeconds": 823,
+          "walkingMeters": 1029,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "全程步行 1029 米",
+              "seconds": 823
+            }
+          ],
+          "providerSeconds": 823,
+          "bufferSeconds": 0
+        }
+      ]
+    },
+    {
+      "id": "B0K091WWM1",
+      "name": "Ditto cafe Bar",
+      "address": "上海市黄浦区淮海中路514号",
+      "location": {
+        "lng": 121.469375,
+        "lat": 31.22113,
+        "system": "gcj02"
+      },
+      "citycode": "021",
+      "entryKind": "地图提供的入口",
+      "tags": [
+        "coffee"
+      ],
+      "category": "餐饮服务;咖啡厅;咖啡厅",
+      "routes": [
+        {
+          "mode": "transit",
+          "durationSeconds": 1394,
+          "walkingMeters": 170,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 170 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "淮海中路乌鲁木齐中路 → 淮海中路重庆南路 · 926路(上海体育馆--老西门)",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1394,
+          "bufferSeconds": 0
+        },
+        {
+          "mode": "walk",
+          "durationSeconds": 975,
+          "walkingMeters": 1219,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "全程步行 1219 米",
+              "seconds": 975
+            }
+          ],
+          "providerSeconds": 975,
+          "bufferSeconds": 0
+        }
+      ]
+    },
+    {
+      "id": "B0FFF9LY8P",
+      "name": "霞飞坊旧址",
+      "address": "上海市黄浦区淮海中路927弄1-146号",
+      "location": {
+        "lng": 121.459829,
+        "lat": 31.217087,
+        "system": "gcj02"
+      },
+      "citycode": "021",
+      "entryKind": "地图提供的入口",
+      "tags": [
+        "walk"
+      ],
+      "category": "风景名胜;风景名胜相关;旅游景点",
+      "routes": [
+        {
+          "mode": "transit",
+          "durationSeconds": 990,
+          "walkingMeters": 570,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 119 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "上海图书馆 → 陕西南路 · 地铁10号线(虹桥火车站--基隆路)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 451 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 990,
+          "bufferSeconds": 0
+        },
+        {
+          "mode": "transit",
+          "durationSeconds": 1474,
+          "walkingMeters": 946,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 685 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "人民广场 → 陕西南路 · 地铁1号线(富锦路--莘庄)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 261 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1474,
+          "bufferSeconds": 0
+        }
+      ]
+    },
+    {
+      "id": "B0G1RYYPTO",
+      "name": "星巴克臻选(淮海百盛购物中心店)",
+      "address": "上海市黄浦区瑞金二路街道淮海中路918号百盛购物中心(淮海路店)F1",
+      "location": {
+        "lng": 121.458633,
+        "lat": 31.2177,
+        "system": "gcj02"
+      },
+      "citycode": "021",
+      "entryKind": "地图提供的入口",
+      "tags": [
+        "coffee"
+      ],
+      "category": "餐饮服务;咖啡厅;星巴克咖啡",
+      "routes": [
+        {
+          "mode": "transit",
+          "durationSeconds": 984,
+          "walkingMeters": 566,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 119 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "上海图书馆 → 陕西南路 · 地铁10号线(虹桥火车站--基隆路)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 447 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 984,
+          "bufferSeconds": 0
+        },
+        {
+          "mode": "transit",
+          "durationSeconds": 1394,
+          "walkingMeters": 880,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 685 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "人民广场 → 陕西南路 · 地铁1号线(富锦路--莘庄)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 195 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1394,
+          "bufferSeconds": 0
+        }
+      ]
+    },
+    {
+      "id": "B0FFF9LVS2",
+      "name": "黑石公寓旧址",
+      "address": "上海市徐汇区复兴中路1331号",
+      "location": {
+        "lng": 121.452516,
+        "lat": 31.211312,
+        "system": "gcj02"
+      },
+      "citycode": "021",
+      "entryKind": "地图提供的入口",
+      "tags": [
+        "walk"
+      ],
+      "category": "风景名胜;风景名胜相关;旅游景点",
+      "routes": [
+        {
+          "mode": "walk",
+          "durationSeconds": 683,
+          "walkingMeters": 854,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "全程步行 854 米",
+              "seconds": 683
+            }
+          ],
+          "providerSeconds": 683,
+          "bufferSeconds": 0
+        },
+        {
+          "mode": "transit",
+          "durationSeconds": 1895,
+          "walkingMeters": 1334,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 685 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "人民广场 → 常熟路 · 地铁1号线(富锦路--莘庄)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 649 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1895,
+          "bufferSeconds": 0
+        }
+      ]
+    },
+    {
+      "id": "B0HKOHHFTS",
+      "name": "A CALLING(永福第三小区店)",
+      "address": "上海市徐汇区淮海路西段淮海中路1260号(常熟路地铁站3号口步行90米)",
+      "location": {
+        "lng": 121.452125,
+        "lat": 31.213891,
+        "system": "gcj02"
+      },
+      "citycode": "021",
+      "entryKind": "地图提供的入口",
+      "tags": [
+        "coffee"
+      ],
+      "category": "餐饮服务;咖啡厅;咖啡厅",
+      "routes": [
+        {
+          "mode": "walk",
+          "durationSeconds": 783,
+          "walkingMeters": 979,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "全程步行 979 米",
+              "seconds": 783
+            }
+          ],
+          "providerSeconds": 783,
+          "bufferSeconds": 0
+        },
+        {
+          "mode": "transit",
+          "durationSeconds": 1411,
+          "walkingMeters": 819,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 685 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "人民广场 → 常熟路 · 地铁1号线(富锦路--莘庄)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 134 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1411,
+          "bufferSeconds": 0
+        }
+      ]
+    },
+    {
+      "id": "B0G3SLWJIR",
+      "name": "东园-感觉园",
+      "address": "上海市黄浦区瑞金二路街道雁荡路99号冬园",
+      "location": {
+        "lng": 121.469085,
+        "lat": 31.222544,
+        "system": "gcj02"
+      },
+      "citycode": "021",
+      "entryKind": "地图提供的入口",
+      "tags": [
+        "walk"
+      ],
+      "category": "风景名胜;风景名胜相关;旅游景点",
+      "routes": [
+        {
+          "mode": "transit",
+          "durationSeconds": 1729,
+          "walkingMeters": 1008,
+          "transfers": 1,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 119 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "上海图书馆 → 陕西南路 · 地铁10号线(虹桥火车站--基隆路)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 303 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "陕西南路 → 一大会址·黄陂南路 · 地铁1号线(莘庄--富锦路)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 586 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1729,
+          "bufferSeconds": 0
+        },
+        {
+          "mode": "walk",
+          "durationSeconds": 861,
+          "walkingMeters": 1076,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "全程步行 1076 米",
+              "seconds": 861
+            }
+          ],
+          "providerSeconds": 861,
+          "bufferSeconds": 0
+        }
+      ]
+    },
+    {
+      "id": "B0H1TCKSKM",
+      "name": "right here right now 来喝来闹咖啡店",
+      "address": "上海市黄浦区老重庆中路54号",
+      "location": {
+        "lng": 121.470483,
+        "lat": 31.222182,
+        "system": "gcj02"
+      },
+      "citycode": "021",
+      "entryKind": "地图地点坐标（入口未核实）",
+      "tags": [
+        "coffee"
+      ],
+      "category": "餐饮服务;咖啡厅;咖啡厅",
+      "routes": [
+        {
+          "mode": "transit",
+          "durationSeconds": 1614,
+          "walkingMeters": 382,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "步行 170 米",
+              "seconds": null
+            },
+            {
+              "mode": "transit",
+              "text": "淮海中路乌鲁木齐中路 → 淮海中路重庆南路 · 926路(上海体育馆--老西门)",
+              "seconds": null
+            },
+            {
+              "mode": "walk",
+              "text": "步行 212 米",
+              "seconds": null
+            }
+          ],
+          "providerSeconds": 1614,
+          "bufferSeconds": 0
+        },
+        {
+          "mode": "walk",
+          "durationSeconds": 803,
+          "walkingMeters": 1004,
+          "transfers": 0,
+          "steps": [
+            {
+              "mode": "walk",
+              "text": "全程步行 1004 米",
+              "seconds": 803
+            }
+          ],
+          "providerSeconds": 803,
+          "bufferSeconds": 0
+        }
+      ]
+    }
+  ],
+  "members": [
+    {
+      "id": 1,
+      "name": "地标测试1",
+      "buffer": 0,
+      "origin": {
+        "lng": 121.444567,
+        "lat": 31.208124,
+        "system": "gcj02",
+        "citycode": "021",
+        "city": "上海市",
+        "adcode": "310104",
+        "address": "上海市徐汇区天平路街道淮海中路上海图书馆(淮海路馆)",
+        "label": "上海图书馆(淮海路馆)",
+        "accuracy": null,
+        "entryKind": "地图提供的入口"
+      }
+    },
+    {
+      "id": 2,
+      "name": "地标测试2",
+      "buffer": 0,
+      "origin": {
+        "lng": 121.476108,
+        "lat": 31.227555,
+        "system": "gcj02",
+        "citycode": "021",
+        "city": "上海市",
+        "adcode": "310101",
+        "address": "上海市黄浦区南京东路街道延安东路辅路上海人民广场",
+        "label": "上海博物馆(人民广场馆)",
+        "accuracy": null,
+        "entryKind": "地图提供的入口"
+      }
+    }
+  ],
+  "generatedAt": "2026-11-16T15:57:25.478Z",
+  "departure": "2026-11-17T14:00",
+  "meta": {
+    "discovered": 48,
+    "evaluated": 12,
+    "routePairs": 24,
+    "incomplete": 0,
+    "overLimit": 0,
+    "omitted": 7,
+    "seedCount": 3,
+    "radiusMeters": 5000,
+    "city": "上海市"
+  }
+}

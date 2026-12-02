@@ -1,0 +1,52 @@
+{
+  "mode": "real",
+  "base": "http://127.0.0.1:4173",
+  "checks": [
+    "config 声明 staticAvailable",
+    "两个公开坐标核验后保存",
+    "配置密钥后显示示意图/真实地图切换控件",
+    "真实 /api/plan 冒烟一次并出推荐",
+    "真实路网静态图出图",
+    "图例包含成员编号名字与聚会点",
+    "注明经本地服务端代理、浏览器不直连高德",
+    "390px 真实地图无横向溢出",
+    "返回示意图正常"
+  ],
+  "page_errors": [],
+  "csp_violations": [],
+  "amap_requests": [],
+  "success": true,
+  "config_map": {
+    "staticAvailable": true
+  },
+  "plan_smoke": {
+    "status": 200,
+    "venues": [
+      {
+        "name": "瑞幸咖啡(复兴SOHO店)",
+        "max_minutes": 29,
+        "times": [
+          29,
+          29
+        ]
+      }
+    ],
+    "routePairs": 24,
+    "city": "上海市"
+  },
+  "image": {
+    "srcPrefix": "data:image/png;base64,",
+    "width": 1440,
+    "height": 1280,
+    "bytes": 430962
+  },
+  "screenshot": "D:\\项目\\meet-halfway\\tests\\amap-static-real.png",
+  "screenshot_390": "D:\\项目\\meet-halfway\\tests\\amap-static-real-390.png",
+  "direct_staticmap": {
+    "status": 200,
+    "content_type": "image/png",
+    "cache": "hit",
+    "bytes": 429594,
+    "seconds": 0.03
+  }
+}
