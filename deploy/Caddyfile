@@ -1,0 +1,21 @@
+# 用法：替换 YOUR_DOMAIN 后放到 /etc/caddy/Caddyfile，systemctl reload caddy
+# 若启用 www，两个域名都要写；ALLOWED_HOSTS 与 PUBLIC_ORIGIN 也要包含主域名。
+YOUR_DOMAIN, www.YOUR_DOMAIN {
+	encode zstd gzip
+
+	# Node 只监听 127.0.0.1:4173，不直接暴露
+	reverse_proxy 127.0.0.1:4173
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+
+	log {
+		output file /var/log/caddy/meet-halfway-access.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+		format json
+	}
+}

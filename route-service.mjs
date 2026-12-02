@@ -100,6 +100,8 @@ export function createAmapClient({ key, fetchImpl = fetch, minInterval = 350 } =
       }
       if (data?.status !== '1') {
         const code = /^\d{5}$/.test(text(data?.infocode)) ? data.infocode : 'UNKNOWN';
+        if (['10003', '10044', '10045'].includes(code)) throw new ServiceError('QUOTA_EXCEEDED', '今日地图额度已用完，请明天再来。', 503);
+        if (['10004', '10014', '10029'].includes(code)) throw new ServiceError('PROVIDER_RATE_LIMITED', '地图服务当前限流，请稍后重试。', 429);
         throw new ServiceError('PROVIDER_REJECTED', `地图服务拒绝请求（${code}），请检查服务端密钥、接口权限与配额。`);
       }
       return data;
@@ -193,7 +195,11 @@ export function createRouteService(client) {
       radiusMeters = 10000;
       await searchAround(10000);
     }
-    if (!pool.size && discoveryFailures.length) throw new ServiceError('PROVIDER_UNAVAILABLE', '地点检索未返回可用结果，请稍后重试。');
+    if (!pool.size && discoveryFailures.length) {
+      const first = discoveryFailures[0]?.error;
+      if (first?.code === 'QUOTA_EXCEEDED' || first?.code === 'PROVIDER_RATE_LIMITED') throw first;
+      throw new ServiceError('PROVIDER_UNAVAILABLE', '地点检索未返回可用结果，请稍后重试。');
+    }
     const candidates = [...pool.values()].slice(0, 12);
     const jobs = candidates.flatMap((venue, venueIndex) => members.map((member, memberIndex) => ({ venue, venueIndex, member, memberIndex })));
     const routeMatrix = candidates.map(() => new Array(members.length).fill(null));

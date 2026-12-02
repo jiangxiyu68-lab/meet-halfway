@@ -66,12 +66,16 @@ async function readJson(req) {
     return input;
   } catch { throw new ServiceError('INVALID_JSON', '请求内容无效。', 400); }
 }
-export function createServer({ service = createRouteService(createAmapClient({ key: process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY })), staticKey = process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY || null, staticBase = process.env.AMAP_STATIC_BASE || 'https://restapi.amap.com', allowedHosts = listFromEnv(process.env.ALLOWED_HOSTS), publicOrigin = process.env.PUBLIC_ORIGIN || '', rateLimitPerMin = Number(process.env.RATE_LIMIT_PER_MIN || RATE_LIMIT_PER_MIN), maxActivePlans = MAX_ACTIVE_PLANS, maxPlansPerIp = MAX_PLANS_PER_IP } = {}) {
+export function createServer({ service = createRouteService(createAmapClient({ key: process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY })), staticKey = process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY || null, staticBase = process.env.AMAP_STATIC_BASE || 'https://restapi.amap.com', allowedHosts = listFromEnv(process.env.ALLOWED_HOSTS), publicOrigin = process.env.PUBLIC_ORIGIN || '', rateLimitPerMin = Number(process.env.RATE_LIMIT_PER_MIN || RATE_LIMIT_PER_MIN), maxActivePlans = MAX_ACTIVE_PLANS, maxPlansPerIp = MAX_PLANS_PER_IP, dailyPlanBudget = Number(process.env.DAILY_PLAN_BUDGET || 0) } = {}) {
   const token = randomBytes(32).toString('hex');
   const startedAt = Date.now();
   const plans = new Map(), rateBuckets = new Map();
   const staticMapInFlight = new Map();
-  let activeRequests = 0, plansToday = 0;
+  let activeRequests = 0, plansToday = 0, planDay = new Date().toDateString();
+  function rollPlanDay() {
+    const today = new Date().toDateString();
+    if (today !== planDay) { planDay = today; plansToday = 0; }
+  }
   function prunePlans(now = Date.now()) {
     for (const [id, plan] of plans) if (now - plan.startedAt > PLAN_TTL) plans.delete(id);
   }
@@ -155,7 +159,7 @@ export function createServer({ service = createRouteService(createAmapClient({ k
     try { name = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/^\/+/, '') || 'index.html'; }
     catch { return json(res, 400, { message: '路径无效。' }); }
     if (name === 'api/config' && req.method === 'GET') return json(res, 200, { configured: service.configured, provider: '高德 Web 服务', token, map: service.configured && staticKey ? { staticAvailable: true } : null });
-    if (name === 'api/health' && req.method === 'GET') return json(res, 200, { ok: true, configured: service.configured, staticMap: Boolean(staticKey), uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000), activePlans: plans.size, queueDepth: service.stats?.().pending ?? 0, plansToday });
+    if (name === 'api/health' && req.method === 'GET') return json(res, 200, { ok: true, configured: service.configured, staticMap: Boolean(staticKey), uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000), activePlans: plans.size, queueDepth: service.stats?.().pending ?? 0, plansToday, dailyPlanBudget });
     if (name === 'api/plan-progress') {
       if (req.method !== 'GET') return json(res, 405, { message: '接口只接受 GET。' });
       if (req.headers['x-app-token'] !== token) return json(res, 403, { message: '页面验证失效，请刷新后重试。' });
@@ -185,10 +189,13 @@ export function createServer({ service = createRouteService(createAmapClient({ k
           planId = typeof input.planId === 'string' ? input.planId : '';
           if (!PLAN_ID_PATTERN.test(planId)) throw new ServiceError('PLAN_ID_REQUIRED', '缺少有效的规划标识，请刷新页面后重试。', 400);
           prunePlans();
+          rollPlanDay();
+          if (dailyPlanBudget > 0 && plansToday >= dailyPlanBudget) return json(res, 503, { message: '今日规划额度已用完，请明天再来。' });
           if (plans.size >= maxActivePlans) { res.setHeader('Retry-After', '15'); return json(res, 429, { message: '当前同时计算的规划较多，请稍后重试。' }); }
           if ([...plans.values()].some(plan => plan.ip === ip)) { res.setHeader('Retry-After', '5'); return json(res, 429, { message: '你已有一个规划正在进行，请等待完成或取消。' }); }
           plans.set(planId, { progress: { phase: 'resolve', done: 0, total: 0 }, startedAt: Date.now(), ip });
           plansToday++;
+          if (dailyPlanBudget > 0 && plansToday === Math.ceil(dailyPlanBudget * 0.8)) console.log(JSON.stringify({ event: 'quota_warning', plansToday, dailyPlanBudget }));
           planStartedAt = Date.now();
         }
         const result = name === 'api/search' ? await service.search(input, controller.signal)

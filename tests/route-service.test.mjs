@@ -72,6 +72,17 @@ test('部分检索失败时继续出结果并标记降级', async () => {
   assert.equal(result.meta.failedDiscovery, 1);
   assert.ok(result.venues.length > 0);
 });
+test('检索遇到日配额超限时向上抛出明确的额度用完错误', async () => {
+  const fetchImpl = async () => new Response(JSON.stringify({ status: '0', infocode: '10003', info: 'DAILY_QUERY_OVER_LIMIT' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  await assert.rejects(createRouteService(createAmapClient({ key: 'test', fetchImpl, minInterval: 0 })).plan(input()), { code: 'QUOTA_EXCEEDED', message: /今日地图额度已用完/ });
+});
+test('路线上游全部配额超限时也返回明确的额度用完错误', async () => {
+  const original = fixtureFetch();
+  const fetchImpl = async (url, opts) => url.pathname.endsWith('/transit/integrated')
+    ? new Response(JSON.stringify({ status: '0', infocode: '10044', info: 'DAILY_QUERY_OVER_LIMIT' }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    : original(url, opts);
+  await assert.rejects(createRouteService(createAmapClient({ key: 'test', fetchImpl, minInterval: 0 })).plan(input()), { code: 'QUOTA_EXCEEDED' });
+});
 test('plan 上报各阶段进度且不含任何隐私字段', async () => {
   const events = [];
   await fixtureService().plan(input(), undefined, progress => events.push(progress));

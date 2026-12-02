@@ -204,6 +204,17 @@ test('单 IP 请求超过每分钟上限返回429', async t => {
   assert.equal(third.status, 429);
   assert.match(third.headers.get('retry-after'), /^\d+$/);
 });
+test('每日规划达到预算后返回明确的额度用完文案', async t => {
+  const service = { configured: true, plan: async () => ({ venues: [] }) };
+  const { base, token } = await running(t, service, { dailyPlanBudget: 1 });
+  assert.equal((await post(base, token, { consent: true, planId: PLAN_A }, 'plan')).status, 200);
+  const blocked = await post(base, token, { consent: true, planId: PLAN_B }, 'plan');
+  assert.equal(blocked.status, 503);
+  assert.match((await blocked.json()).message, /今日规划额度已用完/);
+  const health = await (await fetch(`${base}/api/health`)).json();
+  assert.equal(health.plansToday, 1);
+  assert.equal(health.dailyPlanBudget, 1);
+});
 test('ALLOWED_HOSTS 与 PUBLIC_ORIGIN 生效，未列出的来源被拒绝', async t => {
   withEnv(t, { AMAP_WEB_SERVICE_KEY: undefined, AMAP_KEY: undefined });
   const server = createServer({ service: fixtureService(), allowedHosts: ['meethalfway.cn'], publicOrigin: 'https://meethalfway.cn' });

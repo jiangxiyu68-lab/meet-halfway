@@ -1,0 +1,27 @@
+[Unit]
+Description=Meet Halfway (碰个头)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=meethalfway
+Group=meethalfway
+WorkingDirectory=/srv/meet-halfway/current
+EnvironmentFile=/etc/meet-halfway.env
+ExecStart=/usr/bin/node server.mjs
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+KillSignal=SIGTERM
+
+# 最小权限：只允许写静态图缓存目录
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/meet-halfway
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
