@@ -301,3 +301,29 @@ test('plan-progress 校验令牌并按 planId 返回各自进度', async t => {
   const after = await fetch(`${base}/api/plan-progress?planId=${PLAN_A}`, { headers: { 'X-App-Token': token } });
   assert.deepEqual(await after.json(), { active: false });
 });
+test('配置分享口令时保护全部地图接口且不泄露口令原文', async t => {
+  withEnv(t, { AMAP_WEB_SERVICE_KEY: 'test-service-key' });
+  const fixture = await staticFixture(t, (req, res) => { res.writeHead(200, { 'Content-Type': 'image/png' }).end(TINY_PNG); });
+  withEnv(t, { AMAP_STATIC_BASE: fixture.base, STATICMAP_CACHE_DIR: await tempCacheDir(t) });
+  const { base, token, config } = await running(t, fixtureService(), { accessCode: 'friend-secret-88' });
+  assert.equal(config.accessCodeRequired, true);
+  assert.ok(!JSON.stringify(config).includes('friend-secret-88'));
+  assert.equal((await post(base, token, point)).status, 401);
+  assert.equal((await post(base, token, point, 'resolve', { 'X-Access-Code': 'wrong' })).status, 401);
+  assert.equal((await staticPost(base, token)).status, 401);
+  assert.equal((await fetch(`${base}/api/plan-progress?planId=${PLAN_A}`, { headers: { 'X-App-Token': token } })).status, 401);
+  assert.equal((await post(base, token, point, 'resolve', { 'X-Access-Code': 'friend-secret-88' })).status, 200);
+  assert.equal((await staticPost(base, token, { headers: { 'X-Access-Code': 'friend-secret-88' } })).status, 200);
+  assert.equal((await fetch(`${base}/api/plan-progress?planId=${PLAN_A}`, { headers: { 'X-App-Token': token, 'X-Access-Code': 'friend-secret-88' } })).status, 200);
+});
+test('未配置分享口令时 config 声明无需口令且接口直接放行', async t => {
+  const { base, token, config } = await running(t);
+  assert.equal(config.accessCodeRequired, false);
+  assert.equal((await post(base, token, point)).status, 200);
+});
+test('trustProxy 开启时按 X-Forwarded-For 独立限流', async t => {
+  const { base, token } = await running(t, fixtureService(), { trustProxy: true, rateLimitPerMin: 1 });
+  assert.equal((await post(base, token, point, 'resolve', { 'X-Forwarded-For': '198.51.100.1' })).status, 200);
+  assert.equal((await post(base, token, point, 'resolve', { 'X-Forwarded-For': '198.51.100.1' })).status, 429);
+  assert.equal((await post(base, token, point, 'resolve', { 'X-Forwarded-For': '198.51.100.2' })).status, 200);
+});

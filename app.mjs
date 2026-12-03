@@ -28,7 +28,9 @@ let config = { configured: false, loading: true }, data = null, results = [], se
 let busy = false, message = '', planController, revision = 0, plannerExpanded = false, consent = false;
 let dialogController, dialogEpoch = 0, draftVersion = 0, editingId, searchResults = [], draftInfo = {}, detailVenue, focusReturn, toastTimer;
 let mapMode = 'schematic', mapLoading = false, mapError = '', mapStaticHidden = false, staticMapUrl = '', staticMapSignature = '', staticMapEpoch = 0;
-let progressText = '', progressTimer = null, planId = '';
+let progressText = '', progressTimer = null, planId = '', accessCode = '';
+try { accessCode = sessionStorage.getItem('meet-halfway-access-code') || ''; } catch {}
+const authHeaders = extra => ({ 'X-App-Token': config.token || '', ...(accessCode ? { 'X-Access-Code': accessCode } : {}), ...extra });
 const staticMapCache = new Map();
 const newPlanId = () => globalThis.crypto?.randomUUID?.() || `plan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 const minutes = seconds => Math.ceil(seconds / 60);
@@ -46,7 +48,7 @@ function startProgress(version) {
   progressTimer = setInterval(async () => {
     if (version !== revision || !busy) { stopProgress(); return; }
     try {
-      const response = await fetch(`/api/plan-progress?planId=${encodeURIComponent(planId)}`, { headers: { 'X-App-Token': config.token || '' } });
+      const response = await fetch(`/api/plan-progress?planId=${encodeURIComponent(planId)}`, { headers: authHeaders() });
       if (!response.ok) return;
       const p = await response.json();
       if (p.active && version === revision && busy) {
@@ -61,7 +63,7 @@ function resetRealMap() { staticMapEpoch++; staticMapUrl = ''; staticMapSignatur
 function invalidate() { revision++; planController?.abort(); stopProgress(); busy = false; data = null; results = []; detailVenue = null; selectedId = null; message = ''; mapMode = 'schematic'; planId = ''; staticMapCache.clear(); resetRealMap(); persist(); }
 function toast(text) { const element = document.querySelector('#toast'); element.textContent = text; element.classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => element.classList.remove('visible'), 4000); }
 async function api(endpoint, body, signal) {
-  const response = await fetch(`/api/${endpoint}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-App-Token': config.token || '' }, body: JSON.stringify({ ...body, consent: true }), signal });
+  const response = await fetch(`/api/${endpoint}`, { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ ...body, consent: true }), signal });
   const result = await response.json();
   if (!response.ok) throw new Error(result.message || '查询失败，请重试');
   return result;
@@ -83,6 +85,7 @@ function render(focusSelector) {
       <div class="limit-label"><label for="limit">每个人最多花多久</label><output id="limit-value">${state.limit} <small>分钟</small></output></div><input id="limit" type="range" min="20" max="180" step="5" value="${state.limit}"><div class="range-labels"><span>20 分钟</span><span>180 分钟</span></div>
       <div class="two-fields"><label>全程步行上限<select id="maxWalking">${[500, 1000, 1500, 2000, 3000, 5000].map(n => `<option value="${n}" ${n === state.maxWalking ? 'selected' : ''}>${n / 1000} 公里 / 人</option>`).join('')}</select></label><label>最多换乘<select id="maxTransfers">${[0, 1, 2, 3, 4].map(n => `<option value="${n}" ${n === state.maxTransfers ? 'selected' : ''}>${n} 次</option>`).join('')}</select></label></div>
       <h3 class="field-label">这次想一起做什么</h3><div class="interests">${INTERESTS.map(i => `<button data-action="interest" data-id="${i.id}" aria-pressed="${state.interests.includes(i.id)}" class="chip ${state.interests.includes(i.id) ? 'active' : ''}">${icon(i.icon)}${i.name}</button>`).join('')}</div>
+      ${config.accessCodeRequired ? `<label class="field-label" for="access-code">${icon('shield')} 分享访问口令</label><input id="access-code" type="password" value="${h(accessCode)}" placeholder="请输入分享口令" autocomplete="off">` : ''}
       <label class="consent"><input id="plan-consent" type="checkbox" ${consent ? 'checked' : ''}><span>已征得同行成员同意，将本次出发坐标发送给高德地图进行地点与路线查询。</span></label>
       <button class="primary calculate" data-action="${busy ? 'cancel' : 'calculate'}">${icon(busy ? 'close' : 'arrow')}${busy ? '正在逐人算路 · 取消' : '寻找对大家都刚好的地方'}</button><p class="privacy">${icon('shield')} 精确位置只保留在本页内存，刷新即清除。</p>
       <button class="text-button clear" data-action="clear">清除本次所有位置</button>
@@ -138,7 +141,7 @@ async function loadStaticMap(selected, signature) {
   const epoch = ++staticMapEpoch;
   mapLoading = true; mapError = ''; render();
   try {
-    const response = await fetch('/api/staticmap', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-App-Token': config.token || '' }, body: JSON.stringify(staticMapBody(selected)) });
+    const response = await fetch('/api/staticmap', { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(staticMapBody(selected)) });
     if (!response.ok) {
       const body = await response.json().catch(() => null);
       throw new Error(body?.code || body?.error || 'STATICMAP_FAILED');
@@ -318,6 +321,11 @@ async function action(button) {
 document.addEventListener('click', event => { const button = event.target.closest('button[data-action]'); if (button && !button.disabled) action(button).catch(error => toast(error.message)); });
 document.addEventListener('submit', event => { if (event.target.id === 'member-form') saveMember(event); });
 document.addEventListener('input', event => {
+  if (event.target.id === 'access-code') {
+    accessCode = event.target.value.trim();
+    try { if (accessCode) sessionStorage.setItem('meet-halfway-access-code', accessCode); else sessionStorage.removeItem('meet-halfway-access-code'); } catch {}
+    return;
+  }
   if (event.target.id === 'limit') document.querySelector('#limit-value').innerHTML = `${event.target.value} <small>分钟</small>`;
   if (event.target.closest('#member-form')) draftVersion++;
   if (['origin-lng', 'origin-lat', 'origin-system'].includes(event.target.id)) { draftInfo = {}; document.querySelector('#point-confirm').checked = false; document.querySelector('#origin-status').textContent = '坐标已修改，请重新核对入口和坐标系；先前的定位精度不再适用。'; }

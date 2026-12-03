@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { readFile, writeFile, stat, readdir, unlink, mkdir } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { randomBytes, createHash } from 'node:crypto';
+import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import { createAmapClient, createRouteService, ServiceError } from './route-service.mjs';
 import { validateStaticMapRequest, staticMapCenter, staticMapZoom, staticMapMarkersParam, STATIC_MAP_LIMITS } from './core.mjs';
@@ -21,6 +21,8 @@ const PLAN_TTL = 120000;
 const MAX_ACTIVE_PLANS = 4, MAX_PLANS_PER_IP = 1, MAX_ACTIVE_REQUESTS = 12, RATE_LIMIT_PER_MIN = 60;
 const listFromEnv = value => String(value || '').split(',').map(item => item.trim()).filter(Boolean);
 const isLoopback = address => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address);
+const sha256 = value => createHash('sha256').update(String(value)).digest();
+const secretEqual = (a, b) => timingSafeEqual(sha256(a), sha256(b));
 export async function purgeStaticMapCache(now = Date.now(), maxFiles = STATIC_MAP_MAX_FILES) {
   let entries;
   try { entries = await readdir(staticMapCacheDir()); } catch { return 0; }
@@ -44,9 +46,9 @@ export async function purgeStaticMapCache(now = Date.now(), maxFiles = STATIC_MA
   return removed;
 }
 function json(res, status, body) { res.writeHead(status, { ...baseHeaders, 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(body)); }
-function clientIp(req) {
+function clientIp(req, trustProxy = false) {
   const remote = req.socket.remoteAddress || '';
-  if (isLoopback(remote)) {
+  if (trustProxy || isLoopback(remote)) {
     const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
     if (forwarded && /^[0-9a-fA-F.:]+$/.test(forwarded)) return forwarded;
   }
@@ -66,12 +68,13 @@ async function readJson(req) {
     return input;
   } catch { throw new ServiceError('INVALID_JSON', '请求内容无效。', 400); }
 }
-export function createServer({ service = createRouteService(createAmapClient({ key: process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY })), staticKey = process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY || null, staticBase = process.env.AMAP_STATIC_BASE || 'https://restapi.amap.com', allowedHosts = listFromEnv(process.env.ALLOWED_HOSTS), publicOrigin = process.env.PUBLIC_ORIGIN || '', rateLimitPerMin = Number(process.env.RATE_LIMIT_PER_MIN || RATE_LIMIT_PER_MIN), maxActivePlans = MAX_ACTIVE_PLANS, maxPlansPerIp = MAX_PLANS_PER_IP, dailyPlanBudget = Number(process.env.DAILY_PLAN_BUDGET || 0) } = {}) {
+export function createServer({ service = createRouteService(createAmapClient({ key: process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY })), staticKey = process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY || null, staticBase = process.env.AMAP_STATIC_BASE || 'https://restapi.amap.com', allowedHosts = listFromEnv(process.env.ALLOWED_HOSTS), publicOrigin = process.env.PUBLIC_ORIGIN || '', rateLimitPerMin = Number(process.env.RATE_LIMIT_PER_MIN || RATE_LIMIT_PER_MIN), maxActivePlans = MAX_ACTIVE_PLANS, maxPlansPerIp = MAX_PLANS_PER_IP, dailyPlanBudget = Number(process.env.DAILY_PLAN_BUDGET || 0), trustProxy = ['1', 'true'].includes(String(process.env.TRUST_PROXY || '').toLowerCase()), accessCode = process.env.ACCESS_CODE || '' } = {}) {
   const token = randomBytes(32).toString('hex');
   const startedAt = Date.now();
   const plans = new Map(), rateBuckets = new Map();
   const staticMapInFlight = new Map();
   let activeRequests = 0, plansToday = 0, planDay = new Date().toDateString();
+  const accessAllowed = req => !accessCode || (typeof req.headers['x-access-code'] === 'string' && secretEqual(req.headers['x-access-code'], accessCode));
   function rollPlanDay() {
     const today = new Date().toDateString();
     if (today !== planDay) { planDay = today; plansToday = 0; }
@@ -158,11 +161,12 @@ export function createServer({ service = createRouteService(createAmapClient({ k
     let name;
     try { name = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/^\/+/, '') || 'index.html'; }
     catch { return json(res, 400, { message: '路径无效。' }); }
-    if (name === 'api/config' && req.method === 'GET') return json(res, 200, { configured: service.configured, provider: '高德 Web 服务', token, map: service.configured && staticKey ? { staticAvailable: true } : null });
+    if (name === 'api/config' && req.method === 'GET') return json(res, 200, { configured: service.configured, provider: '高德 Web 服务', token, accessCodeRequired: Boolean(accessCode), map: service.configured && staticKey ? { staticAvailable: true } : null });
     if (name === 'api/health' && req.method === 'GET') return json(res, 200, { ok: true, configured: service.configured, staticMap: Boolean(staticKey), uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000), activePlans: plans.size, queueDepth: service.stats?.().pending ?? 0, plansToday, dailyPlanBudget });
     if (name === 'api/plan-progress') {
       if (req.method !== 'GET') return json(res, 405, { message: '接口只接受 GET。' });
       if (req.headers['x-app-token'] !== token) return json(res, 403, { message: '页面验证失效，请刷新后重试。' });
+      if (!accessAllowed(req)) return json(res, 401, { code: 'ACCESS_CODE_REQUIRED', message: '访问口令无效或未填写，请输入分享口令后重试。' });
       const planId = String(new URL(req.url, 'http://localhost').searchParams.get('planId') || '');
       prunePlans();
       const plan = plans.get(planId);
@@ -172,7 +176,8 @@ export function createServer({ service = createRouteService(createAmapClient({ k
       if (req.method !== 'POST') return json(res, 405, { message: '接口只接受 POST。' });
       if (req.headers['x-app-token'] !== token || !originAllowed(req)) return json(res, 403, { message: '页面验证失效，请刷新后重试。' });
       if (!['api/search', 'api/resolve', 'api/plan', 'api/staticmap'].includes(name)) return json(res, 404, { message: '接口不存在。' });
-      const ip = clientIp(req);
+      if (!accessAllowed(req)) return json(res, 401, { code: 'ACCESS_CODE_REQUIRED', message: '访问口令无效或未填写，请输入分享口令后重试。' });
+      const ip = clientIp(req, trustProxy);
       if (rateLimited(ip)) { res.setHeader('Retry-After', '30'); return json(res, 429, { message: '请求过于频繁，请稍后再试。' }); }
       if (activeRequests >= MAX_ACTIVE_REQUESTS) { res.setHeader('Retry-After', '10'); return json(res, 429, { message: '当前访问较多，请稍后重试。' }); }
       const controller = new AbortController();
@@ -228,7 +233,7 @@ export function createServer({ service = createRouteService(createAmapClient({ k
   });
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const port = Number(process.env.PORT || 4173);
+  const port = Number(process.env.PORT || 4173), host = process.env.HOST || '127.0.0.1';
   purgeStaticMapCache().catch(() => {});
-  createServer().listen(port, '127.0.0.1', () => console.log(`碰个头已启动 http://127.0.0.1:${port}`));
+  createServer().listen(port, host, () => console.log(`碰个头已启动 http://${host}:${port}`));
 }

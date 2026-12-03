@@ -35,7 +35,7 @@ npm start
 | 命令 | 作用 |
 |---|---|
 | `npm start` | 启动本地服务（读取 `.env`） |
-| `npm test` | 79 项单元与接口测试 |
+| `npm test` | 88 项单元与接口测试 |
 | `npm run check` | 语法检查 + 全部单测 |
 | `npm run e2e` | 启动真实/替身两个服务，跑 80 项浏览器断言 |
 
@@ -51,12 +51,15 @@ python -m pip install playwright
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `PORT` | `4173` | 监听端口；只绑定 `127.0.0.1`，由反向代理对外 |
+| `PORT` | `4173` | 监听端口 |
+| `HOST` | `127.0.0.1` | 绑定地址；本机/反代同机用 `127.0.0.1`，容器云平台设为 `0.0.0.0` |
 | `AMAP_WEB_SERVICE_KEY` | 无 | 高德 Web 服务密钥；也可用 `AMAP_KEY` |
 | `AMAP_STATIC_BASE` | `https://restapi.amap.com` | 静态图上游地址，测试时指向替身 |
 | `STATICMAP_CACHE_DIR` | `.cache/staticmap` | 静态图磁盘缓存目录，需可写 |
 | `ALLOWED_HOSTS` | 空 | 逗号分隔的域名；为空时只允许 `127.0.0.1` / `localhost` |
 | `PUBLIC_ORIGIN` | 空 | 对外站点完整源，如 `https://meethalfway.cn` |
+| `TRUST_PROXY` | `false` | 设为 `true` 时从非本机内网反代读取 `X-Forwarded-For` 做按 IP 限流 |
+| `ACCESS_CODE` | 空 | 可选分享口令；设置后前端会显示口令输入框，未输入正确口令无法调用地图接口 |
 | `RATE_LIMIT_PER_MIN` | `60` | 单 IP 每分钟 API 请求上限 |
 | `DAILY_PLAN_BUDGET` | `0` | 每日规划次数上限；`0` 表示不限。建议设为「高德日配额 ÷ 120」，到 80% 打 `quota_warning` 日志，用完后返回明确文案 |
 
@@ -95,6 +98,15 @@ docs/优化规划.md      上线阻断清单与排期
 单次规划约 80–160 次上游调用；公开前务必按 `日配额 ÷ 120` 估算每日可承接的规划次数，并设置 `DAILY_PLAN_BUDGET` 做兜底。
 
 完整的 Caddy、systemd、发布与回滚步骤见 [`deploy/README.md`](deploy/README.md)。
+
+### 云平台一键部署（Zeabur / Railway / Render / Fly.io）
+
+1. 将本仓库推送到 GitHub 后在云平台关联仓库，启动命令保持 `npm start`。
+2. 在平台环境变量中配置：
+   - `HOST=0.0.0.0`、`TRUST_PROXY=true`
+   - `AMAP_WEB_SERVICE_KEY=<你的高德 Web 服务密钥>`
+   - `ALLOWED_HOSTS=<平台分配域名>`、`PUBLIC_ORIGIN=https://<平台分配域名>`
+   - `DAILY_PLAN_BUDGET=40`（按高德日配额估算），以及可选 `ACCESS_CODE=<分享口令>` 防止陌生爬虫消耗额度。
 
 ## 已知限制
 

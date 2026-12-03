@@ -9,3 +9,4 @@ functions/*.mjs
 tests/*.png
 tests/*.log
 *.log
+*.docx
