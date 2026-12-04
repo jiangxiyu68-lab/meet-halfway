@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: meet-halfway-vibelab
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: node -v
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "true"
+      - key: DAILY_PLAN_BUDGET
+        value: "30"
+      - key: AMAP_WEB_SERVICE_KEY
+        sync: false

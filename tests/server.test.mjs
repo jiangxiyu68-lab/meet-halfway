@@ -351,3 +351,18 @@ test('匿名协作房间端到端流程隔离隐私并支持销毁', async t => 
   assert.equal((await post(base, token, {}, `rooms/${created.roomId}/close`, { 'X-Host-Token': created.hostToken })).status, 200);
   assert.equal((await fetch(`${base}/api/rooms/${created.roomId}`, { headers: { 'X-App-Token': token } })).status, 404);
 });
+test('Render 环境变量自动识别域名与本机健康检查探活', async t => {
+  withEnv(t, { RENDER_EXTERNAL_HOSTNAME: 'meet-halfway-vibelab.onrender.com', RENDER_EXTERNAL_URL: 'https://meet-halfway-vibelab.onrender.com', ALLOWED_HOSTS: undefined, PUBLIC_ORIGIN: undefined });
+  const server = createServer({ service: fixtureService() });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  assert.equal((await fetch(`${base}/api/health`)).status, 200);
+  assert.equal((await fetch(`${base}/api/config`)).status, 403);
+  const allowed = await rawRequest(base, { path: '/api/config', headers: { Host: 'meet-halfway-vibelab.onrender.com' } });
+  assert.equal(allowed.status, 200);
+  const token = JSON.parse(allowed.body).token;
+  const body = JSON.stringify({ ...point });
+  const allowedPost = await rawRequest(base, { method: 'POST', path: '/api/resolve', headers: { Host: 'meet-halfway-vibelab.onrender.com', 'Content-Type': 'application/json', 'X-App-Token': token, Origin: 'https://meet-halfway-vibelab.onrender.com', 'Content-Length': Buffer.byteLength(body) }, body });
+  assert.equal(allowedPost.status, 200);
+});

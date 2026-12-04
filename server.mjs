@@ -69,7 +69,7 @@ async function readJson(req) {
     return input;
   } catch { throw new ServiceError('INVALID_JSON', '请求内容无效。', 400); }
 }
-export function createServer({ service = createRouteService(createAmapClient({ key: process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY })), staticKey = process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY || null, staticBase = process.env.AMAP_STATIC_BASE || 'https://restapi.amap.com', allowedHosts = listFromEnv(process.env.ALLOWED_HOSTS), publicOrigin = process.env.PUBLIC_ORIGIN || '', rateLimitPerMin = Number(process.env.RATE_LIMIT_PER_MIN || RATE_LIMIT_PER_MIN), maxActivePlans = MAX_ACTIVE_PLANS, maxPlansPerIp = MAX_PLANS_PER_IP, dailyPlanBudget = Number(process.env.DAILY_PLAN_BUDGET || 0), trustProxy = ['1', 'true'].includes(String(process.env.TRUST_PROXY || '').toLowerCase()), accessCode = process.env.ACCESS_CODE || '', roomTtlMs = 2 * 3600 * 1000 } = {}) {
+export function createServer({ service = createRouteService(createAmapClient({ key: process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY })), staticKey = process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY || null, staticBase = process.env.AMAP_STATIC_BASE || 'https://restapi.amap.com', allowedHosts = listFromEnv(process.env.ALLOWED_HOSTS || process.env.RENDER_EXTERNAL_HOSTNAME), publicOrigin = process.env.PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL || '', rateLimitPerMin = Number(process.env.RATE_LIMIT_PER_MIN || RATE_LIMIT_PER_MIN), maxActivePlans = MAX_ACTIVE_PLANS, maxPlansPerIp = MAX_PLANS_PER_IP, dailyPlanBudget = Number(process.env.DAILY_PLAN_BUDGET || 0), trustProxy = ['1', 'true'].includes(String(process.env.TRUST_PROXY || '').toLowerCase()), accessCode = process.env.ACCESS_CODE || '', roomTtlMs = 2 * 3600 * 1000 } = {}) {
   const token = randomBytes(32).toString('hex');
   const startedAt = Date.now();
   const plans = new Map(), rateBuckets = new Map();
@@ -95,10 +95,12 @@ export function createServer({ service = createRouteService(createAmapClient({ k
     bucket.count++;
     return bucket.count > rateLimitPerMin;
   }
-  function hostAllowed(req) {
+  function hostAllowed(req, allowLoopbackHealth = false) {
     const host = String(req.headers.host || '');
+    const loopbackHost = host === `127.0.0.1:${req.socket.localPort}` || host === `localhost:${req.socket.localPort}`;
+    if (allowLoopbackHealth && loopbackHost && isLoopback(req.socket.remoteAddress || '')) return true;
     if (allowedHosts.length) return allowedHosts.includes(host) || allowedHosts.includes(host.replace(/:\d+$/, ''));
-    return host === `127.0.0.1:${req.socket.localPort}` || host === `localhost:${req.socket.localPort}`;
+    return loopbackHost;
   }
   function originAllowed(req) {
     const value = req.headers.origin;
@@ -159,10 +161,10 @@ export function createServer({ service = createRouteService(createAmapClient({ k
     return outcome.ok ? sendPng(res, outcome.body, 'miss') : json(res, 502, { error: 'STATICMAP_FAILED', code: outcome.code });
   }
   return http.createServer(async (req, res) => {
-    if (!hostAllowed(req)) return json(res, 403, { message: '仅允许已配置的域名访问。' });
     let name;
     try { name = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/^\/+/, '') || 'index.html'; }
     catch { return json(res, 400, { message: '路径无效。' }); }
+    if (!hostAllowed(req, name === 'api/health' && req.method === 'GET')) return json(res, 403, { message: '仅允许已配置的域名访问。' });
     if (name === 'api/config' && req.method === 'GET') return json(res, 200, { configured: service.configured, provider: '高德 Web 服务', token, accessCodeRequired: Boolean(accessCode), map: service.configured && staticKey ? { staticAvailable: true } : null });
     if (name === 'api/health' && req.method === 'GET') return json(res, 200, { ok: true, configured: service.configured, staticMap: Boolean(staticKey), uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000), activePlans: plans.size, activeRooms: rooms.size(), queueDepth: service.stats?.().pending ?? 0, plansToday, dailyPlanBudget });
     if (name === 'api/plan-progress') {
