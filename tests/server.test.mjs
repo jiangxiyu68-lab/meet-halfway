@@ -327,3 +327,27 @@ test('trustProxy 开启时按 X-Forwarded-For 独立限流', async t => {
   assert.equal((await post(base, token, point, 'resolve', { 'X-Forwarded-For': '198.51.100.1' })).status, 429);
   assert.equal((await post(base, token, point, 'resolve', { 'X-Forwarded-For': '198.51.100.2' })).status, 200);
 });
+test('匿名协作房间端到端流程隔离隐私并支持销毁', async t => {
+  const { base, token } = await running(t);
+  const createdRes = await post(base, token, {
+    consent: true, hostName: '发起甲', hostBuffer: 5,
+    hostOrigin: { lng: 121.4, lat: 31.2, system: 'gcj02', label: '甲私密住址' }
+  }, 'rooms');
+  assert.equal(createdRes.status, 200);
+  const created = await createdRes.json();
+  const joinRes = await post(base, token, {
+    consent: true, name: '朋友乙', buffer: 0,
+    origin: { lng: 121.5, lat: 31.2, system: 'gcj02', label: '乙私密公司' }
+  }, `rooms/${created.roomId}/join`);
+  assert.equal(joinRes.status, 200);
+  const joined = await joinRes.json();
+  assert.ok(!JSON.stringify(joined.room).includes('甲私密住址'));
+  assert.ok(!JSON.stringify(joined.room).includes('121.400000'));
+  const planRes = await post(base, token, { consent: true, planId: PLAN_A }, `rooms/${created.roomId}/plan`, { 'X-Host-Token': created.hostToken, 'X-Member-Token': created.memberToken });
+  assert.equal(planRes.status, 200);
+  const hostRoom = (await planRes.json()).room;
+  assert.ok(hostRoom.result.venues.length > 0);
+  assert.ok(!JSON.stringify(hostRoom).includes('乙私密公司'));
+  assert.equal((await post(base, token, {}, `rooms/${created.roomId}/close`, { 'X-Host-Token': created.hostToken })).status, 200);
+  assert.equal((await fetch(`${base}/api/rooms/${created.roomId}`, { headers: { 'X-App-Token': token } })).status, 404);
+});

@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import { createAmapClient, createRouteService, ServiceError } from './route-service.mjs';
+import { createRoomStore } from './rooms.mjs';
 import { validateStaticMapRequest, staticMapCenter, staticMapZoom, staticMapMarkersParam, STATIC_MAP_LIMITS } from './core.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -68,10 +69,11 @@ async function readJson(req) {
     return input;
   } catch { throw new ServiceError('INVALID_JSON', '请求内容无效。', 400); }
 }
-export function createServer({ service = createRouteService(createAmapClient({ key: process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY })), staticKey = process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY || null, staticBase = process.env.AMAP_STATIC_BASE || 'https://restapi.amap.com', allowedHosts = listFromEnv(process.env.ALLOWED_HOSTS), publicOrigin = process.env.PUBLIC_ORIGIN || '', rateLimitPerMin = Number(process.env.RATE_LIMIT_PER_MIN || RATE_LIMIT_PER_MIN), maxActivePlans = MAX_ACTIVE_PLANS, maxPlansPerIp = MAX_PLANS_PER_IP, dailyPlanBudget = Number(process.env.DAILY_PLAN_BUDGET || 0), trustProxy = ['1', 'true'].includes(String(process.env.TRUST_PROXY || '').toLowerCase()), accessCode = process.env.ACCESS_CODE || '' } = {}) {
+export function createServer({ service = createRouteService(createAmapClient({ key: process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY })), staticKey = process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY || null, staticBase = process.env.AMAP_STATIC_BASE || 'https://restapi.amap.com', allowedHosts = listFromEnv(process.env.ALLOWED_HOSTS), publicOrigin = process.env.PUBLIC_ORIGIN || '', rateLimitPerMin = Number(process.env.RATE_LIMIT_PER_MIN || RATE_LIMIT_PER_MIN), maxActivePlans = MAX_ACTIVE_PLANS, maxPlansPerIp = MAX_PLANS_PER_IP, dailyPlanBudget = Number(process.env.DAILY_PLAN_BUDGET || 0), trustProxy = ['1', 'true'].includes(String(process.env.TRUST_PROXY || '').toLowerCase()), accessCode = process.env.ACCESS_CODE || '', roomTtlMs = 2 * 3600 * 1000 } = {}) {
   const token = randomBytes(32).toString('hex');
   const startedAt = Date.now();
   const plans = new Map(), rateBuckets = new Map();
+  const rooms = createRoomStore({ ttlMs: roomTtlMs });
   const staticMapInFlight = new Map();
   let activeRequests = 0, plansToday = 0, planDay = new Date().toDateString();
   const accessAllowed = req => !accessCode || (typeof req.headers['x-access-code'] === 'string' && secretEqual(req.headers['x-access-code'], accessCode));
@@ -162,7 +164,7 @@ export function createServer({ service = createRouteService(createAmapClient({ k
     try { name = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/^\/+/, '') || 'index.html'; }
     catch { return json(res, 400, { message: '路径无效。' }); }
     if (name === 'api/config' && req.method === 'GET') return json(res, 200, { configured: service.configured, provider: '高德 Web 服务', token, accessCodeRequired: Boolean(accessCode), map: service.configured && staticKey ? { staticAvailable: true } : null });
-    if (name === 'api/health' && req.method === 'GET') return json(res, 200, { ok: true, configured: service.configured, staticMap: Boolean(staticKey), uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000), activePlans: plans.size, queueDepth: service.stats?.().pending ?? 0, plansToday, dailyPlanBudget });
+    if (name === 'api/health' && req.method === 'GET') return json(res, 200, { ok: true, configured: service.configured, staticMap: Boolean(staticKey), uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000), activePlans: plans.size, activeRooms: rooms.size(), queueDepth: service.stats?.().pending ?? 0, plansToday, dailyPlanBudget });
     if (name === 'api/plan-progress') {
       if (req.method !== 'GET') return json(res, 405, { message: '接口只接受 GET。' });
       if (req.headers['x-app-token'] !== token) return json(res, 403, { message: '页面验证失效，请刷新后重试。' });
@@ -172,10 +174,20 @@ export function createServer({ service = createRouteService(createAmapClient({ k
       const plan = plans.get(planId);
       return json(res, 200, plan ? { active: true, ...plan.progress } : { active: false });
     }
+    const roomGetMatch = req.method === 'GET' ? name.match(/^api\/rooms\/([a-z0-9]{12,32})$/i) : null;
+    if (roomGetMatch) {
+      if (req.headers['x-app-token'] !== token) return json(res, 403, { message: '页面验证失效，请刷新后重试。' });
+      if (!accessAllowed(req)) return json(res, 401, { code: 'ACCESS_CODE_REQUIRED', message: '访问口令无效或未填写，请输入分享口令后重试。' });
+      const room = rooms.get(roomGetMatch[1], { memberToken: req.headers['x-member-token'], hostToken: req.headers['x-host-token'] });
+      if (!room) return json(res, 404, { code: 'ROOM_NOT_FOUND', message: '协作房间不存在或已过期销毁。' });
+      return json(res, 200, { room });
+    }
     if (name.startsWith('api/')) {
       if (req.method !== 'POST') return json(res, 405, { message: '接口只接受 POST。' });
       if (req.headers['x-app-token'] !== token || !originAllowed(req)) return json(res, 403, { message: '页面验证失效，请刷新后重试。' });
-      if (!['api/search', 'api/resolve', 'api/plan', 'api/staticmap'].includes(name)) return json(res, 404, { message: '接口不存在。' });
+      const roomActionMatch = name.match(/^api\/rooms\/([a-z0-9]{12,32})\/(join|preferences|plan|close)$/i);
+      const isRoomCreate = name === 'api/rooms';
+      if (!isRoomCreate && !roomActionMatch && !['api/search', 'api/resolve', 'api/plan', 'api/staticmap'].includes(name)) return json(res, 404, { message: '接口不存在。' });
       if (!accessAllowed(req)) return json(res, 401, { code: 'ACCESS_CODE_REQUIRED', message: '访问口令无效或未填写，请输入分享口令后重试。' });
       const ip = clientIp(req, trustProxy);
       if (rateLimited(ip)) { res.setHeader('Retry-After', '30'); return json(res, 429, { message: '请求过于频繁，请稍后再试。' }); }
@@ -184,9 +196,66 @@ export function createServer({ service = createRouteService(createAmapClient({ k
       const timer = setTimeout(() => controller.abort(), 120000);
       res.on('close', () => { if (!res.writableEnded) controller.abort(); });
       activeRequests++;
-      let planId = '', planStartedAt = 0;
+      let planId = '', planStartedAt = 0, activeRoomPlanId = '';
       try {
         const input = await readJson(req);
+        const hostToken = typeof req.headers['x-host-token'] === 'string' ? req.headers['x-host-token'] : '';
+        const memberToken = typeof req.headers['x-member-token'] === 'string' ? req.headers['x-member-token'] : '';
+        if (isRoomCreate) {
+          let hostOrigin = null;
+          if (input.hostOrigin) {
+            if (input.consent !== true) throw new ServiceError('CONSENT_REQUIRED', '须先同意将本次查询地点发送给高德地图。', 400);
+            if (!service.configured) throw new ServiceError('NOT_CONFIGURED', '地图服务未配置，不能查询真实地点或路线。', 503);
+            hostOrigin = await service.resolveOrigin(input.hostOrigin, controller.signal);
+          }
+          const created = rooms.create({ preferences: input.preferences, hostName: input.hostName, hostBuffer: input.hostBuffer, hostOrigin });
+          if (!res.destroyed) json(res, 200, created);
+          return;
+        }
+        if (roomActionMatch) {
+          const [, roomId, action] = roomActionMatch;
+          if (action === 'close') {
+            rooms.close(roomId, hostToken);
+            if (!res.destroyed) json(res, 200, { closed: true });
+            return;
+          }
+          if (action === 'preferences') {
+            const room = rooms.updatePreferences(roomId, hostToken, input.preferences, { memberToken });
+            if (!res.destroyed) json(res, 200, { room });
+            return;
+          }
+          if (action === 'join') {
+            if (input.consent !== true) throw new ServiceError('CONSENT_REQUIRED', '须先同意将本次查询地点发送给高德地图。', 400);
+            if (!service.configured) throw new ServiceError('NOT_CONFIGURED', '地图服务未配置，不能查询真实地点或路线。', 503);
+            const origin = await service.resolveOrigin(input.origin, controller.signal);
+            const joined = rooms.joinOrUpdate(roomId, { name: input.name, buffer: input.buffer, origin, memberToken, hostToken });
+            if (!res.destroyed) json(res, 200, joined);
+            return;
+          }
+          if (action === 'plan') {
+            if (input.consent !== true) throw new ServiceError('CONSENT_REQUIRED', '须先同意将本次查询地点发送给高德地图。', 400);
+            if (!service.configured) throw new ServiceError('NOT_CONFIGURED', '地图服务未配置，不能查询真实地点或路线。', 503);
+            const payload = rooms.getPlanPayload(roomId, hostToken);
+            planId = typeof input.planId === 'string' ? input.planId : '';
+            if (!PLAN_ID_PATTERN.test(planId)) throw new ServiceError('PLAN_ID_REQUIRED', '缺少有效的规划标识，请刷新页面后重试。', 400);
+            prunePlans();
+            rollPlanDay();
+            if (dailyPlanBudget > 0 && plansToday >= dailyPlanBudget) return json(res, 503, { message: '今日规划额度已用完，请明天再来。' });
+            if (plans.size >= maxActivePlans) { res.setHeader('Retry-After', '15'); return json(res, 429, { message: '当前同时计算的规划较多，请稍后重试。' }); }
+            if ([...plans.values()].some(plan => plan.ip === ip)) { res.setHeader('Retry-After', '5'); return json(res, 429, { message: '你已有一个规划正在进行，请等待完成或取消。' }); }
+            plans.set(planId, { progress: { phase: 'resolve', done: 0, total: 0 }, startedAt: Date.now(), ip });
+            activeRoomPlanId = roomId;
+            rooms.setPlanId(roomId, planId);
+            plansToday++;
+            if (dailyPlanBudget > 0 && plansToday === Math.ceil(dailyPlanBudget * 0.8)) console.log(JSON.stringify({ event: 'quota_warning', plansToday, dailyPlanBudget }));
+            planStartedAt = Date.now();
+            const result = await service.plan(payload, controller.signal, progress => { if (plans.has(planId)) plans.get(planId).progress = progress; });
+            const room = rooms.setPlanResult(roomId, result, { memberToken, hostToken });
+            console.log(JSON.stringify({ event: 'room_plan', planId, members: payload.members.length, venues: result.venues?.length ?? 0, evaluated: result.meta?.evaluated ?? 0, routePairs: result.meta?.routePairs ?? 0, degraded: Boolean(result.meta?.degraded), durationMs: Date.now() - planStartedAt }));
+            if (!res.destroyed) json(res, 200, { room });
+            return;
+          }
+        }
         if (input.consent !== true) throw new ServiceError('CONSENT_REQUIRED', '须先同意将本次查询地点发送给高德地图。', 400);
         if (name === 'api/staticmap') { await handleStaticMap(res, input); return; }
         if (!service.configured) throw new ServiceError('NOT_CONFIGURED', '地图服务未配置，不能查询真实地点或路线。', 503);
@@ -209,10 +278,11 @@ export function createServer({ service = createRouteService(createAmapClient({ k
         if (name === 'api/plan') console.log(JSON.stringify({ event: 'plan', planId, members: Array.isArray(input.members) ? input.members.length : 0, venues: result.venues?.length ?? 0, evaluated: result.meta?.evaluated ?? 0, routePairs: result.meta?.routePairs ?? 0, degraded: Boolean(result.meta?.degraded), durationMs: Date.now() - planStartedAt }));
         if (!res.destroyed) json(res, 200, result);
       } catch (error) {
-        if (name === 'api/plan' && planStartedAt) console.log(JSON.stringify({ event: 'plan_failed', planId, code: error.code || 'REQUEST_FAILED', durationMs: Date.now() - planStartedAt }));
+        if ((name === 'api/plan' || roomActionMatch?.[2] === 'plan') && planStartedAt) console.log(JSON.stringify({ event: 'plan_failed', planId, code: error.code || 'REQUEST_FAILED', durationMs: Date.now() - planStartedAt }));
         if (!res.destroyed) json(res, controller.signal.aborted ? 504 : error.status || (error instanceof RangeError ? 400 : 500), { code: error.code || 'REQUEST_FAILED', message: controller.signal.aborted ? '查询超时或已取消，请减少成员或稍后重试。' : error instanceof ServiceError || error instanceof RangeError ? error.message : '计算未完成，未生成推荐结果。' });
       } finally {
         controller.abort(); clearTimeout(timer); activeRequests--;
+        if (activeRoomPlanId) rooms.setPlanId(activeRoomPlanId, '');
         if (planId) plans.delete(planId);
       }
       return;

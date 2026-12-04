@@ -92,3 +92,26 @@ test('plan 上报各阶段进度且不含任何隐私字段', async () => {
   const raw = JSON.stringify(events);
   assert.ok(!raw.includes('121.') && !raw.includes('授权测试坐标'));
 });
+test('fastMode 只评估最多 5 个候选且二次算路命中短时缓存', async () => {
+  const calls = [], original = fixtureFetch({ calls, count: 8 });
+  let batch = 0;
+  const fetchImpl = async (url, opts) => {
+    const response = await original(url, opts);
+    if (!url.pathname.endsWith('/place/around')) return response;
+    const json = await response.json();
+    json.pois.forEach((p, idx) => { p.id = `fast-${p.id}-${batch}`; p.entr_location = `${(121.45 + idx * .002 + batch * .0001).toFixed(6)},31.220500`; });
+    batch++;
+    return new Response(JSON.stringify(json), { headers: { 'Content-Type': 'application/json' } });
+  };
+  const service = createRouteService(createAmapClient({ key: 'test', fetchImpl, minInterval: 0 }));
+  const state = { ...input(), fastMode: true };
+  const first = await service.plan(state);
+  assert.equal(first.meta.evaluated, 5);
+  assert.equal(first.meta.maxCandidates, 5);
+  assert.equal(first.meta.cacheHits, 0);
+  const transitCallsBefore = calls.filter(c => c.path.endsWith('/transit/integrated')).length;
+  batch = 0;
+  const second = await service.plan(state);
+  assert.equal(second.meta.cacheHits, 10);
+  assert.equal(calls.filter(c => c.path.endsWith('/transit/integrated')).length, transitCallsBefore);
+});

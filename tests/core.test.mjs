@@ -89,3 +89,12 @@ test('新增兴趣聚餐美食与影院娱乐可通过校验与排序', () => {
   const ranked = rankVenues(s, [venue('a', [20, 20], ['food']), venue('b', [25, 25], ['walk'])]);
   assert.deepEqual(ranked.map(v => v.id), ['a']);
 });
+test('fastMode 偏好校验、保存与旧状态兼容恢复', () => {
+  assert.throws(() => validatePreferences({ ...defaults(), fastMode: 'yes' }, now), RangeError);
+  const saved = savedPreferences({ ...defaults(), fastMode: true });
+  assert.equal(saved.fastMode, true);
+  assert.equal(restoreState(JSON.stringify(saved), now).fastMode, true);
+  const legacy = { ...defaults() };
+  delete legacy.fastMode;
+  assert.equal(restoreState(JSON.stringify(legacy), now).fastMode, false);
+});

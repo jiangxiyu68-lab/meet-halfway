@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check server.mjs && node --check route-service.mjs && node --check app.mjs && node --check core.mjs && npm test",
+    "check": "node --check server.mjs && node --check route-service.mjs && node --check rooms.mjs && node --check app.mjs && node --check core.mjs && npm test",
     "e2e": "node tests/run-e2e.mjs"
   }
 }

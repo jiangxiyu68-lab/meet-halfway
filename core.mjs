@@ -55,7 +55,7 @@ export function parseDeparture(value) {
 export function createDefaultState(now = new Date()) {
   return {
     members: [{ id: 1, name: '我', origin: null, buffer: 0 }, { id: 2, name: '朋友', origin: null, buffer: 0 }],
-    interests: ['walk', 'coffee'], limit: 60, maxWalking: 2000, maxTransfers: 2, strategy: 'fair',
+    interests: ['walk', 'coffee'], limit: 60, maxWalking: 2000, maxTransfers: 2, strategy: 'fair', fastMode: false,
     departure: `${beijingDateTime(new Date(now.getTime() + 86400000)).slice(0, 10)}T14:00`
   };
 }
@@ -65,12 +65,13 @@ export function validatePreferences(state, now = new Date()) {
   if (!Number.isInteger(state.limit) || state.limit < 20 || state.limit > 180) throw new RangeError('通勤上限须为 20–180 分钟');
   if (!Number.isInteger(state.maxWalking) || state.maxWalking < 500 || state.maxWalking > 5000) throw new RangeError('步行上限须为 500–5000 米');
   if (!Number.isInteger(state.maxTransfers) || state.maxTransfers < 0 || state.maxTransfers > 4) throw new RangeError('换乘上限须为 0–4 次');
+  if (state.fastMode !== undefined && typeof state.fastMode !== 'boolean') throw new RangeError('快速模式参数无效');
   const departure = parseDeparture(state.departure);
   if (departure <= now || departure.getTime() - now.getTime() > 7 * 86400000) throw new RangeError('请选择未来 7 天内的出发时间（北京时间）');
 }
 export function savedPreferences(state) {
   const { interests, limit, maxWalking, maxTransfers, strategy, departure } = state;
-  return { interests, limit, maxWalking, maxTransfers, strategy, departure };
+  return { interests, limit, maxWalking, maxTransfers, strategy, departure, fastMode: Boolean(state.fastMode) };
 }
 export function restoreState(raw, now = new Date()) {
   const state = createDefaultState(now);

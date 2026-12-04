@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { INTERESTS, validateCoordinate, validatePreferences, parseDeparture, beijingDateTime, rankVenues, summarizeCandidates } from './core.mjs';
 
 export class ServiceError extends Error {
@@ -124,7 +125,18 @@ async function mapLimited(items, operation, concurrency = 2, failures = null) {
   }));
   return results;
 }
-export function createRouteService(client) {
+export function createRouteService(client, { routeCacheTtlMs = 10 * 60 * 1000, maxRouteCache = 500 } = {}) {
+  const routeCache = new Map();
+  function readRouteCache(key) {
+    const entry = routeCache.get(key);
+    if (!entry) return null;
+    if (Date.now() > entry.expiresAt) { routeCache.delete(key); return null; }
+    return entry.routes;
+  }
+  function writeRouteCache(key, routes) {
+    if (routeCache.size >= maxRouteCache) routeCache.delete(routeCache.keys().next().value);
+    routeCache.set(key, { routes, expiresAt: Date.now() + routeCacheTtlMs });
+  }
   async function resolveOrigin(input, signal) {
     let point = validateCoordinate(input);
     if (point.system === 'wgs84') {
@@ -200,23 +212,31 @@ export function createRouteService(client) {
       if (first?.code === 'QUOTA_EXCEEDED' || first?.code === 'PROVIDER_RATE_LIMITED') throw first;
       throw new ServiceError('PROVIDER_UNAVAILABLE', '地点检索未返回可用结果，请稍后重试。');
     }
-    const candidates = [...pool.values()].slice(0, 12);
+    const maxCandidates = input.fastMode ? 5 : 12;
+    const candidates = [...pool.values()].slice(0, maxCandidates);
     const jobs = candidates.flatMap((venue, venueIndex) => members.map((member, memberIndex) => ({ venue, venueIndex, member, memberIndex })));
     const routeMatrix = candidates.map(() => new Array(members.length).fill(null));
     const routeFailures = [];
-    let routeDone = 0;
+    let routeDone = 0, cacheHits = 0;
     onProgress?.({ phase: 'route', done: 0, total: jobs.length, candidates: candidates.length });
     await mapLimited(jobs, async ({ venue, venueIndex, member, memberIndex }) => {
       try {
         const start = beijingDateTime(new Date(parseDeparture(input.departure).getTime() + member.buffer * 60000));
         const params = { origin: coordinates(member.origin), destination: coordinates(venue.location), city1: citycode, city2: citycode, strategy: '8', AlternativeRoute: '5', nightflag: '1', date: start.slice(0, 10), time: start.slice(11).replace(':', '-'), show_fields: 'cost' };
-        const transit = await client.request('/v5/direction/transit/integrated', params, signal);
-        if (!transit.route || !Array.isArray(transit.route.transits)) throw new ServiceError('INVALID_ROUTE_RESPONSE', '地图公交响应缺少路线字段，未将其当作零耗时。');
-        const routes = transit.route.transits.map(normalizeTransit).filter(Boolean);
-        if (distanceMeters(member.origin, venue.location) <= input.maxWalking) {
-          const walking = await client.request('/v5/direction/walking', { origin: params.origin, destination: params.destination, show_fields: 'cost', alternative_route: '1' }, signal);
-          if (!walking.route || !Array.isArray(walking.route.paths)) throw new ServiceError('INVALID_ROUTE_RESPONSE', '地图步行响应缺少路线字段，未生成估算值。');
-          routes.push(...walking.route.paths.map(normalizeWalking).filter(Boolean));
+        const cacheKey = createHash('sha256').update(`${params.origin}|${params.destination}|${citycode}|${params.date}|${params.time}|${input.maxWalking}`).digest('hex');
+        let routes = readRouteCache(cacheKey);
+        if (routes) {
+          cacheHits++;
+        } else {
+          const transit = await client.request('/v5/direction/transit/integrated', params, signal);
+          if (!transit.route || !Array.isArray(transit.route.transits)) throw new ServiceError('INVALID_ROUTE_RESPONSE', '地图公交响应缺少路线字段，未将其当作零耗时。');
+          routes = transit.route.transits.map(normalizeTransit).filter(Boolean);
+          if (distanceMeters(member.origin, venue.location) <= input.maxWalking) {
+            const walking = await client.request('/v5/direction/walking', { origin: params.origin, destination: params.destination, show_fields: 'cost', alternative_route: '1' }, signal);
+            if (!walking.route || !Array.isArray(walking.route.paths)) throw new ServiceError('INVALID_ROUTE_RESPONSE', '地图步行响应缺少路线字段，未生成估算值。');
+            routes.push(...walking.route.paths.map(normalizeWalking).filter(Boolean));
+          }
+          writeRouteCache(cacheKey, routes);
         }
         routeMatrix[venueIndex][memberIndex] = chooseRoute(routes, input, member.buffer);
       } finally {
@@ -229,7 +249,7 @@ export function createRouteService(client) {
     const summary = summarizeCandidates(complete, input.limit);
     return {
       venues: ranked, candidates: complete, members, generatedAt: new Date().toISOString(), departure: input.departure,
-      meta: { discovered: pool.size, evaluated: candidates.length, routePairs: jobs.length, incomplete: summary.incomplete, overLimit: summary.overLimit, omitted: complete.length - summary.incomplete - summary.overLimit - ranked.length, seedCount: seeds.length, radiusMeters, city: members[0].origin.city, degraded: discoveryFailures.length + routeFailures.length > 0, failedDiscovery: discoveryFailures.length, failedRoutes: routeFailures.length }
+      meta: { discovered: pool.size, evaluated: candidates.length, maxCandidates, fastMode: Boolean(input.fastMode), cacheHits, routePairs: jobs.length, incomplete: summary.incomplete, overLimit: summary.overLimit, omitted: complete.length - summary.incomplete - summary.overLimit - ranked.length, seedCount: seeds.length, radiusMeters, city: members[0].origin.city, degraded: discoveryFailures.length + routeFailures.length > 0, failedDiscovery: discoveryFailures.length, failedRoutes: routeFailures.length }
     };
   }
   return { search, resolveOrigin, plan, configured: client.configured, stats: () => client.stats?.() || { pending: 0 } };
